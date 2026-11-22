@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Cremet svampepasta">
+  <defs>
+    <linearGradient id="table" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2ECE3"/>
+      <stop offset="100%" stop-color="#DFD3C3"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#FCF9F4"/>
+      <stop offset="100%" stop-color="#DDD4C7"/>
+    </radialGradient>
+    <filter id="pShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#4A3D31" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="url(#table)"/>
+  <!-- Ceramic pasta bowl -->
+  <g filter="url(#pShadow)">
+    <circle cx="400" cy="300" r="222" fill="url(#plate)" stroke="#CCC0B0" stroke-width="4"/>
+    <circle cx="400" cy="300" r="184" fill="#F5EDE0"/>
+  </g>
+  <!-- Creamy sauce base -->
+  <circle cx="400" cy="300" r="165" fill="#EFE0C2"/>
+  <!-- Swirling Tagliatelle Ribbons -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M275 310 C275 215 415 165 495 225 C555 270 535 385 450 420 C355 460 260 390 290 295" stroke="#E7C88B" stroke-width="18"/>
+    <path d="M295 295 C315 225 420 190 480 245 C525 288 500 375 430 400 C355 426 290 365 322 295" stroke="#F3DCAB" stroke-width="15"/>
+    <path d="M325 298 C345 245 420 225 458 268 C488 302 465 362 412 375 C360 388 330 342 356 298" stroke="#E4C17E" stroke-width="14"/>
+    <path d="M352 302 C372 268 422 260 440 295 C452 320 428 350 395 348" stroke="#F6E4BE" stroke-width="12"/>
+  </g>
+  <!-- Golden sautéed mushrooms -->
+  <g>
+    <path d="M335 235 C335 210 378 210 378 235 L368 242 L368 258 L345 258 L345 242 Z" fill="#9A6F4A" transform="rotate(-18 356 235)"/>
+    <path d="M445 252 C445 228 488 228 488 252 L478 259 L478 274 L455 274 L455 259 Z" fill="#8B603D" transform="rotate(24 466 252)"/>
+    <path d="M312 342 C312 318 355 318 355 342 L345 349 L345 365 L322 365 L322 349 Z" fill="#A67A52" transform="rotate(-32 333 342)"/>
+    <path d="M428 355 C428 330 474 330 474 355 L463 362 L463 378 L439 378 L439 362 Z" fill="#8F6340" transform="rotate(14 451 355)"/>
+    <path d="M378 292 C378 272 416 272 416 292 L407 298 L407 312 L387 312 L387 298 Z" fill="#B3865B" transform="rotate(8 397 292)"/>
+  </g>
+  <!-- Fresh thyme sprigs -->
+  <g stroke="#55704E" stroke-width="2.5" fill="#5E7B57">
+    <path d="M368 272 Q405 292 442 278" fill="none"/>
+    <ellipse cx="382" cy="274" rx="5" ry="2.5" transform="rotate(-25 382 274)"/>
+    <ellipse cx="402" cy="285" rx="5" ry="2.5" transform="rotate(20 402 285)"/>
+    <ellipse cx="422" cy="280" rx="5" ry="2.5" transform="rotate(-18 422 280)"/>
+    <path d="M350 375 Q395 362 435 388" fill="none"/>
+    <ellipse cx="368" cy="368" rx="5" ry="2.5" transform="rotate(18 368 368)"/>
+    <ellipse cx="394" cy="371" rx="5" ry="2.5" transform="rotate(-22 394 371)"/>
+    <ellipse cx="418" cy="382" rx="5" ry="2.5" transform="rotate(25 418 382)"/>
+  </g>
+  <!-- Shaved parmesan curls -->
+  <g fill="#FBF5E6" opacity="0.92">
+    <polygon points="392,240 416,232 412,248 388,252"/>
+    <polygon points="462,315 486,308 480,326 458,329"/>
+    <polygon points="352,320 375,314 370,330 347,332"/>
+  </g>
+  <!-- Cracked black pepper dots -->
+  <g fill="#3E3228" opacity="0.75">
+    <circle cx="388" cy="268" r="2.2"/><circle cx="430" cy="312" r="2.2"/><circle cx="365" cy="340" r="2.2"/>
+    <circle cx="412" cy="355" r="2"/><circle cx="450" cy="282" r="2"/><circle cx="338" cy="285" r="2"/>
+  </g>
+</svg>
