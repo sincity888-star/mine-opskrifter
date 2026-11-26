@@ -320,13 +320,18 @@ export async function generateDishImageWithGemini(params: {
 
   for (const model of IMAGE_GEN_MODELS) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          responseModalities: ["IMAGE", "TEXT"],
-        },
-      });
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseModalities: ["IMAGE", "TEXT"],
+          },
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("TIMEOUT")), 12000)
+        ),
+      ]);
       const parts = response.candidates?.[0]?.content?.parts ?? [];
       for (const part of parts) {
         if (part.inlineData?.data) {
@@ -335,11 +340,14 @@ export async function generateDishImageWithGemini(params: {
         }
       }
     } catch (err) {
-      errors.push(`${model}: ${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${model}: ${msg}`);
+      // Free Tier sets limit: 0 for all Gemini image generation models; fail fast to fallback
+      if (msg.includes("limit: 0") || msg.includes("RESOURCE_EXHAUSTED")) {
+        break;
+      }
     }
   }
 
-  throw new Error(
-    `Kunne ikke generere billede med AI lige nu. (${errors[0] ?? "Ukendt fejl"})`
-  );
+  throw new Error(errors[0] ?? "AI_IMAGE_UNAVAILABLE");
 }

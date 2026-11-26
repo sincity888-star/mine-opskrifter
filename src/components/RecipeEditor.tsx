@@ -41,6 +41,9 @@ export function RecipeEditor({
   const [saving, setSaving] = useState(false);
   const [generatingImg, setGeneratingImg] = useState(false);
   const [imgError, setImgError] = useState<string | null>(null);
+  const [imgNotice, setImgNotice] = useState<string | null>(null);
+  const [photoCandidates, setPhotoCandidates] = useState<string[]>([]);
+  const [candidateIdx, setCandidateIdx] = useState(0);
   const [cropSource, setCropSource] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -62,11 +65,12 @@ export function RecipeEditor({
 
   const handleGenerateAiPhoto = async () => {
     if (!draft.title.trim()) {
-      setImgError("Skriv en overskrift først, så AI ved hvad den skal tegne.");
+      setImgError("Skriv en overskrift først, så vi ved hvilken ret der skal findes billede til.");
       return;
     }
     try {
       setImgError(null);
+      setImgNotice(null);
       setGeneratingImg(true);
       const clientKey = getStoredClientGeminiKey();
       const res = await fetch("/api/generate-image", {
@@ -82,18 +86,37 @@ export function RecipeEditor({
           ingredients: draft.ingredients.map((i) => i.name),
         }),
       });
-      const data = (await res.json()) as { imageUrl?: string; error?: string };
+      const data = (await res.json()) as {
+        imageUrl?: string;
+        candidates?: string[];
+        notice?: string;
+        error?: string;
+      };
       if (!res.ok || !data.imageUrl) {
-        throw new Error(data.error || "Kunne ikke generere madbillede.");
+        throw new Error(data.error || "Kunne ikke finde eller generere madbillede.");
       }
-      setDraft((prev) => ({ ...prev, imageUrl: data.imageUrl! }));
+      const list =
+        Array.isArray(data.candidates) && data.candidates.length > 0
+          ? data.candidates
+          : [data.imageUrl];
+      setPhotoCandidates(list);
+      setCandidateIdx(0);
+      setImgNotice(data.notice ?? null);
+      setDraft((prev) => ({ ...prev, imageUrl: list[0] }));
     } catch (err) {
       setImgError(
-        err instanceof Error ? err.message : "Kunne ikke generere billede."
+        err instanceof Error ? err.message : "Kunne ikke finde eller generere billede."
       );
     } finally {
       setGeneratingImg(false);
     }
+  };
+
+  const handleNextPhotoCandidate = () => {
+    if (photoCandidates.length < 2) return;
+    const nextIdx = (candidateIdx + 1) % photoCandidates.length;
+    setCandidateIdx(nextIdx);
+    setDraft((prev) => ({ ...prev, imageUrl: photoCandidates[nextIdx] }));
   };
 
   const addIngredient = () => {
@@ -272,8 +295,18 @@ export function RecipeEditor({
                 ) : (
                   <Sparkles className="w-4 h-4 text-[#E6B36A]" />
                 )}
-                Generér madbillede med AI
+                Find / skab madbillede
               </button>
+
+              {photoCandidates.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleNextPhotoCandidate}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F7EAE4] hover:bg-[#F0DBD2] text-[#C25E3E] px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  Næste forslag ({candidateIdx + 1}/{photoCandidates.length})
+                </button>
+              )}
 
               {draft.imageUrl && (
                 <button
@@ -302,6 +335,12 @@ export function RecipeEditor({
                   </button>
                 ))}
               </div>
+            )}
+
+            {imgNotice && (
+              <p className="text-xs text-[#7A571F] bg-[#FBF4E5] border border-[#EBD8AF] rounded-xl px-3 py-2">
+                {imgNotice}
+              </p>
             )}
 
             {imgError && (
