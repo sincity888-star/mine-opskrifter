@@ -4,6 +4,8 @@ import {
   resolveGeminiApiKey,
 } from "@/lib/gemini";
 
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   try {
     const apiKey = resolveGeminiApiKey(request.headers.get("x-gemini-api-key"));

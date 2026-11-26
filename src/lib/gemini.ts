@@ -155,11 +155,18 @@ function mapRawToDraft(
 
 const TEXT_VISION_MODELS = [
   "gemini-3.8-flash",
+  "gemini-3.1-flash-lite",
   "gemini-3.7-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
+  "gemini-flash-lite-latest",
+];
+
+const FAST_JSON_MODELS = [
   "gemini-3.1-flash-lite",
   "gemini-flash-lite-latest",
+  "gemini-3.8-flash",
+  "gemini-3.7-flash",
 ];
 
 const IMAGE_GEN_MODELS = [
@@ -168,36 +175,60 @@ const IMAGE_GEN_MODELS = [
   "gemini-3-pro-image",
 ];
 
-async function generateRecipeJsonWithFallback(
-  ai: GoogleGenAI,
-  contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"]
-): Promise<string> {
+function isRetryableModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("404") ||
+    msg.includes("NOT_FOUND") ||
+    msg.includes("503") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("429") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("500") ||
+    msg.includes("TIMEOUT")
+  );
+}
+
+/**
+ * Runs structured JSON generation across a prioritized list of Gemini models
+ * with per-attempt timeout so a slow/overloaded model quickly falls back.
+ */
+export async function generateStructuredJsonWithFallback(params: {
+  apiKey: string;
+  models?: string[];
+  contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"];
+  responseSchema: Record<string, unknown>;
+  systemInstruction?: string;
+  perModelTimeoutMs?: number;
+}): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+  const models = params.models ?? TEXT_VISION_MODELS;
+  const timeoutMs = params.perModelTimeoutMs ?? 9000;
   let lastError: unknown = null;
-  for (const model of TEXT_VISION_MODELS) {
+
+  for (const model of models) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: RECIPE_SYSTEM_PROMPT,
-          responseMimeType: "application/json",
-          responseSchema: RECIPE_RESPONSE_SCHEMA,
-          temperature: 0.2,
-        },
-      });
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: params.contents,
+          config: {
+            ...(params.systemInstruction
+              ? { systemInstruction: params.systemInstruction }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema: params.responseSchema,
+            temperature: 0.2,
+          },
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("TIMEOUT")), timeoutMs)
+        ),
+      ]);
       if (response.text) return response.text;
     } catch (err) {
       lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        msg.includes("404") ||
-        msg.includes("NOT_FOUND") ||
-        msg.includes("503") ||
-        msg.includes("UNAVAILABLE") ||
-        msg.includes("429") ||
-        msg.includes("RESOURCE_EXHAUSTED") ||
-        msg.includes("500")
-      ) {
+      if (isRetryableModelError(err)) {
         continue;
       }
       throw err;
@@ -208,15 +239,29 @@ async function generateRecipeJsonWithFallback(
     : new Error("Gemini har midlertidigt travlt. Prøv igen om et øjeblik.");
 }
 
+export { FAST_JSON_MODELS };
+
+async function generateRecipeJsonWithFallback(
+  apiKey: string,
+  contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"]
+): Promise<string> {
+  return generateStructuredJsonWithFallback({
+    apiKey,
+    models: TEXT_VISION_MODELS,
+    contents,
+    systemInstruction: RECIPE_SYSTEM_PROMPT,
+    responseSchema: RECIPE_RESPONSE_SCHEMA,
+    perModelTimeoutMs: 12000,
+  });
+}
+
 export async function extractRecipeFromTextWithGemini(params: {
   apiKey: string;
   content: string;
   sourceUrl: string;
   imageUrl: string;
 }) {
-  const ai = new GoogleGenAI({ apiKey: params.apiKey });
-
-  const text = await generateRecipeJsonWithFallback(ai, [
+  const text = await generateRecipeJsonWithFallback(params.apiKey, [
     {
       role: "user",
       parts: [
@@ -235,8 +280,6 @@ export async function extractRecipeFromImagesWithGemini(params: {
   apiKey: string;
   images: Array<{ base64: string; mimeType: string }>;
 }) {
-  const ai = new GoogleGenAI({ apiKey: params.apiKey });
-
   const parts = [
     ...params.images.map((img) => ({
       inlineData: {
@@ -252,7 +295,7 @@ export async function extractRecipeFromImagesWithGemini(params: {
     },
   ];
 
-  const text = await generateRecipeJsonWithFallback(ai, [
+  const text = await generateRecipeJsonWithFallback(params.apiKey, [
     { role: "user", parts },
   ]);
 

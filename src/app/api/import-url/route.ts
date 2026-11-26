@@ -8,6 +8,8 @@ import { normalizeCategory } from "@/lib/categories";
 import { generateId } from "@/lib/formatters";
 import { RecipeDraft } from "@/types/recipe";
 
+export const maxDuration = 60;
+
 function isPrivateHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
   if (
