@@ -92,3 +92,16 @@ drop policy if exists "Public delete recipe images" on storage.objects;
 create policy "Public delete recipe images"
   on storage.objects for delete
   using (bucket_id = 'recipe-images');
+
+-- 6. Aktivér Realtime live-synk mellem mobil, tablet og PC
+do $$
+begin
+  alter publication supabase_realtime add table public.recipes;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.shopping_items;
+exception when duplicate_object then null;
+end $$;

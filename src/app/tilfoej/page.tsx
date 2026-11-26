@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Camera,
@@ -44,8 +44,9 @@ function createEmptyDraft(sourceType: RecipeDraft["sourceType"] = "manual"): Rec
   };
 }
 
-export default function AddRecipePage() {
+function AddRecipeContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { saveRecipe, showToast } = useApp();
 
   const [tab, setTab] = useState<ImportTab>("link");
@@ -64,6 +65,168 @@ export default function AddRecipePage() {
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const handledShareRef = useRef(false);
+
+  const runImportLink = useCallback(async (targetUrl: string) => {
+    const cleanUrl = targetUrl.trim();
+    if (!cleanUrl) return;
+
+    setError(null);
+    setBusy(true);
+    setBusyLabel("Henter opskriftsside, oversætter til dansk og omregner mål...");
+
+    try {
+      const clientKey = getStoredClientGeminiKey();
+      const res = await fetch("/api/import-url", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(clientKey ? { "x-gemini-api-key": clientKey } : {}),
+        },
+        body: JSON.stringify({ url: cleanUrl }),
+      });
+      const data = (await res.json()) as ImportApiResponse & { error?: string };
+      if (!res.ok || !data.draft) {
+        throw new Error(data.error || "Kunne ikke importere linket.");
+      }
+
+      setDraft(data.draft);
+      setImportMeta({
+        translated: data.translated,
+        convertedUnits: data.convertedUnits,
+        warning: data.warning,
+        detectedLanguage: data.detectedLanguage,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Kunne ikke importere opskriften."
+      );
+    } finally {
+      setBusy(false);
+      setBusyLabel("");
+    }
+  }, []);
+
+  const runImportScreenshots = useCallback(
+    async (imagesToImport: CompressedImage[]) => {
+      if (imagesToImport.length === 0) return;
+
+      setError(null);
+      setBusy(true);
+      setBusyLabel(
+        "Aflæser screenshot med Gemini AI og sætter op på vores måde..."
+      );
+
+      try {
+        const clientKey = getStoredClientGeminiKey();
+        const res = await fetch("/api/import-image", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(clientKey ? { "x-gemini-api-key": clientKey } : {}),
+          },
+          body: JSON.stringify({
+            images: imagesToImport.map((s) => ({
+              base64: s.base64,
+              mimeType: s.mimeType,
+            })),
+          }),
+        });
+        const data = (await res.json()) as ImportApiResponse & {
+          error?: string;
+        };
+        if (!res.ok || !data.draft) {
+          throw new Error(
+            data.error || "Kunne ikke aflæse opskriften fra screenshotet."
+          );
+        }
+
+        setDraft(data.draft);
+        setImportMeta({
+          translated: data.translated,
+          convertedUnits: data.convertedUnits,
+          warning: data.warning,
+          detectedLanguage: data.detectedLanguage,
+        });
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Fejl ved aflæsning af billede."
+        );
+      } finally {
+        setBusy(false);
+        setBusyLabel("");
+      }
+    },
+    []
+  );
+
+  // Handle incoming links or screenshots from Web Share Target / iOS Shortcut
+  useEffect(() => {
+    if (handledShareRef.current) return;
+    const sharedUrl =
+      searchParams.get("sharedUrl") ||
+      searchParams.get("url") ||
+      searchParams.get("text") ||
+      "";
+    const sharedFlag = searchParams.get("shared");
+    const tabParam = searchParams.get("tab");
+
+    if (tabParam === "screenshot") {
+      handledShareRef.current = true;
+      setTab("screenshot");
+      return;
+    }
+
+    if (sharedUrl.trim()) {
+      const urlMatch = sharedUrl.match(/https?:\/\/[^\s"'<>]+/i);
+      const extracted = urlMatch ? urlMatch[0] : sharedUrl.trim();
+      handledShareRef.current = true;
+      setTab("link");
+      setUrlInput(extracted);
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", "/tilfoej");
+      }
+      void runImportLink(extracted);
+      return;
+    }
+
+    if (sharedFlag === "1" && typeof window !== "undefined" && "caches" in window) {
+      handledShareRef.current = true;
+      setTab("screenshot");
+      window.history.replaceState({}, "", "/tilfoej");
+
+      (async () => {
+        try {
+          const shareCache = await caches.open("mine-opskrifter-share-v1");
+          const metaRes = await shareCache.match("/_shared_meta");
+          if (!metaRes) return;
+          const meta = (await metaRes.json()) as { count?: number };
+          const count = Math.min(4, Math.max(0, meta.count ?? 0));
+
+          const loaded: CompressedImage[] = [];
+          for (let i = 0; i < count; i++) {
+            const imgRes = await shareCache.match(`/_shared_image_${i}`);
+            if (imgRes) {
+              const blob = await imgRes.blob();
+              const compressed = await fileToCompressedImage(blob, 1600, 0.84);
+              loaded.push(compressed);
+            }
+          }
+          const keys = await shareCache.keys();
+          await Promise.all(keys.map((k) => shareCache.delete(k)));
+
+          if (loaded.length > 0) {
+            setScreenshots(loaded);
+            await runImportScreenshots(loaded);
+          }
+        } catch (err) {
+          console.warn("Could not read shared screenshot:", err);
+        }
+      })();
+    }
+  }, [searchParams, runImportLink, runImportScreenshots]);
 
   // Support pasting screenshots directly with Ctrl+V / Cmd+V
   useEffect(() => {
@@ -121,88 +284,11 @@ export default function AddRecipePage() {
 
   const handleImportLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!urlInput.trim()) return;
-
-    setError(null);
-    setBusy(true);
-    setBusyLabel("Henter opskriftsside, oversætter til dansk og omregner mål...");
-
-    try {
-      const clientKey = getStoredClientGeminiKey();
-      const res = await fetch("/api/import-url", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(clientKey ? { "x-gemini-api-key": clientKey } : {}),
-        },
-        body: JSON.stringify({ url: urlInput.trim() }),
-      });
-      const data = (await res.json()) as ImportApiResponse & { error?: string };
-      if (!res.ok || !data.draft) {
-        throw new Error(data.error || "Kunne ikke importere linket.");
-      }
-
-      setDraft(data.draft);
-      setImportMeta({
-        translated: data.translated,
-        convertedUnits: data.convertedUnits,
-        warning: data.warning,
-        detectedLanguage: data.detectedLanguage,
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Kunne ikke importere opskriften."
-      );
-    } finally {
-      setBusy(false);
-      setBusyLabel("");
-    }
+    await runImportLink(urlInput);
   };
 
   const handleImportScreenshots = async () => {
-    if (screenshots.length === 0) return;
-
-    setError(null);
-    setBusy(true);
-    setBusyLabel("Aflæser screenshot med Gemini AI og sætter op på vores måde...");
-
-    try {
-      const clientKey = getStoredClientGeminiKey();
-      const res = await fetch("/api/import-image", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(clientKey ? { "x-gemini-api-key": clientKey } : {}),
-        },
-        body: JSON.stringify({
-          images: screenshots.map((s) => ({
-            base64: s.base64,
-            mimeType: s.mimeType,
-          })),
-        }),
-      });
-      const data = (await res.json()) as ImportApiResponse & { error?: string };
-      if (!res.ok || !data.draft) {
-        throw new Error(
-          data.error || "Kunne ikke aflæse opskriften fra screenshotet."
-        );
-      }
-
-      setDraft(data.draft);
-      setImportMeta({
-        translated: data.translated,
-        convertedUnits: data.convertedUnits,
-        warning: data.warning,
-        detectedLanguage: data.detectedLanguage,
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Fejl ved aflæsning af billede."
-      );
-    } finally {
-      setBusy(false);
-      setBusyLabel("");
-    }
+    await runImportScreenshots(screenshots);
   };
 
   const handleSave = async (finalDraft: RecipeDraft) => {
@@ -529,5 +615,13 @@ export default function AddRecipePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AddRecipePage() {
+  return (
+    <Suspense>
+      <AddRecipeContent />
+    </Suspense>
   );
 }

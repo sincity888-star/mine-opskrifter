@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   Cloud,
+  CloudOff,
   HardDrive,
   Heart,
   Plus,
+  RefreshCw,
   Settings,
   ShoppingBasket,
 } from "lucide-react";
@@ -17,7 +19,8 @@ import { KitchenTimerBar } from "./KitchenTimerBar";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { storageMode, uncheckedShoppingCount } = useApp();
+  const { storageMode, isOnline, pendingSyncCount, uncheckedShoppingCount } =
+    useApp();
 
   if (pathname === "/login") {
     return <main className="min-h-dvh bg-[#FAF7F2]">{children}</main>;
@@ -59,25 +62,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/indstillinger"
               title={
-                storageMode === "supabase"
-                  ? "Sky-synkronisering aktiv"
-                  : "Lokal lagring på denne enhed"
+                !isOnline
+                  ? "Offline – bruger gemt kopi på enheden"
+                  : pendingSyncCount > 0
+                    ? `${pendingSyncCount} ændringer afventer synkronisering`
+                    : storageMode === "supabase"
+                      ? "Live sky-synkronisering aktiv"
+                      : "Lokal lagring på denne enhed"
               }
-              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
-                storageMode === "supabase"
-                  ? "bg-[#ECF2EC] text-[#4A6248] border-[#D3E0D2]"
-                  : "bg-[#F3ECE2] text-[#6E6359] border-[#E8DFD3] hover:bg-[#EAE0D3]"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                !isOnline
+                  ? "bg-[#FBF4E5] text-[#8A6121] border-[#EBD8AF]"
+                  : pendingSyncCount > 0
+                    ? "bg-[#F7EAE4] text-[#C25E3E] border-[#F0D1C7]"
+                    : storageMode === "supabase"
+                      ? "bg-[#ECF2EC] text-[#4A6248] border-[#D3E0D2]"
+                      : "bg-[#F3ECE2] text-[#6E6359] border-[#E8DFD3] hover:bg-[#EAE0D3]"
               }`}
             >
-              {storageMode === "supabase" ? (
+              {!isOnline ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5" />
-                  Sky-synk
+                  <CloudOff className="w-3.5 h-3.5" />
+                  <span>Offline</span>
+                </>
+              ) : pendingSyncCount > 0 ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Synkroniserer</span>
+                </>
+              ) : storageMode === "supabase" ? (
+                <>
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#5A7358] opacity-60" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#5A7358]" />
+                  </span>
+                  <Cloud className="w-3.5 h-3.5 hidden sm:block" />
+                  <span className="hidden sm:inline">Live-synk</span>
                 </>
               ) : (
                 <>
                   <HardDrive className="w-3.5 h-3.5" />
-                  Lokal
+                  <span className="hidden sm:inline">Lokal</span>
                 </>
               )}
             </Link>

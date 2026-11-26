@@ -6,7 +6,8 @@ En personlig, reklamefri mobil- og tablet-PWA i varm nordisk kogebogsstil. Saml 
 - **AI-import fra Link:** Indsæt et link fra en madblog eller opskriftsside – appen henter billedet, fjerner reklamer/fyldtekst, oversætter til dansk og omregner amerikanske mål (`cups`, `oz`, `°F`) til danske mål (`dl`, `g`, `°C`).
 - **AI-import fra Screenshot / Foto:** Upload et screenshot (f.eks. fra Instagram eller en kogebog), udtræk opskriften med Gemini Vision, beskær evt. et madbillede direkte ud af screenshotet, eller klik **"Generér madbillede med AI"**.
 - **Køkken-visning & Fokus-madlavning:** Side-om-side visning på tablet, klikbare nedtællings-timere direkte i opskriftstrinene, fuldskærms *"Fokus-madlavning"* med swipe, portions-omregner og **"Hold skærm tændt"**.
-- **Smart indkøbsliste:** Lægger automatisk ens varer sammen og sorterer dem efter afdeling i supermarkedet.
+- **Smart indkøbsliste & Supermarkedspriser:** Lægger automatisk ens varer sammen, sorterer dem efter afdeling i supermarkedet, og lader dig vælge butik (*REMA 1000, Kvickly, Netto, føtex, Bilka, Lidl*) med vejledende AI-prisestimater og lokal prishukommelse.
+- **Realtime-synk, Offline-tilstand & Del direkte:** Live-synk mellem enheder, Service Worker + offline-kø til indkøb uden dækning, samt Web Share Target (`Del → Mine Opskrifter`).
 - **Sky-billeder & Husstandslås:** Uploader opskriftsfotos til Supabase Storage (`recipe-images`) og understøtter valgfri `HOUSEHOLD_PASSWORD` før Vercel-udrulning.
 - **Opgraderingsliste:** Se planlagte næste funktioner i [`ROADMAP.md`](./ROADMAP.md).
 

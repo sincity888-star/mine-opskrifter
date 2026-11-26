@@ -22,12 +22,17 @@ En levende liste over funktioner i **Mine Opskrifter**, så vi altid kan samle t
 
 ---
 
+## Bygget i Version 3 (Realtime, Offline, Deling & Supermarkedspriser)
+- [x] **#3 Realtime-synk & Offline-tilstand (Service Worker + Offline-kø):**
+  - Live-opdatering mellem enheder via Supabase Realtime + automatisk spejling i IndexedDB, så opskrifter og indkøbsliste virker i supermarkedet uden dækning (og synker så snart nettet er tilbage).
+- [x] **#4 "Del direkte til Mine Opskrifter" (Web Share Target & iOS Genvej):**
+  - Android Share Target til både links og screenshots i `manifest.webmanifest` + `/sw.js` & `/share-target`, samt iOS Genvej-URL (`/tilfoej?sharedUrl=...`).
+- [x] **Supermarkeds-priser & Prishukommelse på indkøbslisten:**
+  - Vælg supermarked (*REMA 1000, Kvickly, Netto, føtex, Bilka, Lidl*), hent vejledende AI-prisestimater i kr., gem dine egne priser pr. butik og se samlet kurv-total.
+
+---
+
 ## Kommende opgraderinger (på vores liste til næste runde)
-- [ ] **#3 Realtime-synk & Offline-tilstand (Service Worker):**
-  - Supabase Realtime så varer tilføjet på én enhed dukker op øjeblikkeligt på andre enheder uden reload.
-  - Service Worker caching så gemte opskrifter og indkøbslisten virker offline (f.eks. i supermarkedet eller sommerhuset).
-- [ ] **#4 "Del direkte til Mine Opskrifter" (Web Share Target & iOS Genvej):**
-  - Gør det muligt at dele et opskriftslink eller screenshot direkte fra Safari, Chrome eller Instagram ind i *Mine Opskrifter* via telefonens Del-menu.
 - [ ] **#5 Uge-madplan (Man–Søn) med 1-kliks ugeindkøb:**
   - Enkel ugekalender til at planlægge aftensmad mandag–søndag (inkl. markering af rester) og lægge hele ugens manglende varer på indkøbslisten med ét klik.
 - [ ] **#7 AI-Køkkenhjælper direkte på opskriften:**

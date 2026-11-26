@@ -9,6 +9,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/api/auth",
   "/manifest.webmanifest",
+  "/sw.js",
   "/favicon.ico",
 ];
 

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Cloud,
+  Copy,
   Download,
   ExternalLink,
   HardDrive,
@@ -11,6 +12,7 @@ import {
   Lock,
   LogOut,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -223,7 +225,7 @@ export default function SettingsPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#6E6359] mt-0.5">
                 {storageMode === "supabase"
-                  ? "Alle dine opskrifter og din indkøbsliste synkroniseres automatisk mellem mobil og tablet, og billeder gemmes hurtigt i Supabase Storage (recipe-images)."
+                  ? "Alle dine opskrifter og din indkøbsliste synkroniseres live i realtid mellem mobil og tablet – og gemmes også automatisk offline på enheden til supermarkedet."
                   : `Du har ${recipes.length} opskrifter gemt lokalt i browseren. Klar til at koble Supabase på med 2 nøgler, når du vil synkronisere mellem mobil og tablet.`}
               </p>
             </div>
@@ -328,6 +330,56 @@ export default function SettingsPage() {
             <RotateCcw className="w-4 h-4" />
             Gendan demoopskrifter
           </button>
+        </div>
+      </section>
+
+      {/* Direct Share Integration */}
+      <section className="rounded-3xl bg-white border border-[#E8DFD3] p-5 sm:p-6 shadow-sm space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="h-10 w-10 rounded-2xl bg-[#F7EAE4] text-[#C25E3E] flex items-center justify-center shrink-0">
+            <Share2 className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-editorial text-xl font-semibold text-[#26211D]">
+              Del direkte til Mine Opskrifter
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6E6359]">
+              Send opskrifter direkte fra browser eller Instagram ind i appen.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3 text-xs sm:text-sm text-[#5D534A]">
+          <div className="rounded-2xl bg-[#FAF7F2] border border-[#EFE7DC] p-3.5 space-y-1">
+            <p className="font-semibold text-[#26211D]">Android (Automatisk)</p>
+            <p>
+              Når appen er installeret på hjemmeskærmen via Chrome, dukker{" "}
+              <strong>Mine Opskrifter</strong> automatisk op i telefonens{" "}
+              <strong>Del</strong>-menu for både links og screenshots.
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#FAF7F2] border border-[#EFE7DC] p-3.5 space-y-2">
+            <p className="font-semibold text-[#26211D]">iPhone & iPad (Apple Genvej)</p>
+            <p>
+              Lav én gang en genvej i appen <strong>Genveje</strong>: Modtag{" "}
+              <em>URL&apos;er</em> fra Delingsark → <em>Åbn URL</em> med:
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const origin =
+                  typeof window !== "undefined"
+                    ? window.location.origin
+                    : "https://mine-opskrifter.vercel.app";
+                void navigator.clipboard.writeText(`${origin}/tilfoej?sharedUrl=`);
+                showToast("Link-skabelon kopieret!");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E8DFD3] px-3 py-1.5 text-xs font-semibold text-[#C25E3E] hover:border-[#C25E3E]"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              Kopiér Genvej-URL
+            </button>
+          </div>
         </div>
       </section>
 

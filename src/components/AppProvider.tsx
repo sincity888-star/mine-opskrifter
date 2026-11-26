@@ -13,6 +13,14 @@ import { getRepository, getStorageMode, StorageMode } from "@/lib/storage";
 import { planShoppingMerge } from "@/lib/shoppingUtils";
 import { generateId } from "@/lib/formatters";
 import { playKitchenChime } from "@/lib/timerUtils";
+import {
+  enqueueOfflineOp,
+  listOfflineOps,
+  loadOfflineMirror,
+  removeOfflineOp,
+  saveOfflineMirror,
+} from "@/lib/storage/offlineCache";
+import { subscribeToSupabaseChanges } from "@/lib/storage/supabaseRealtime";
 
 export interface ActiveTimer {
   id: string;
@@ -34,6 +42,8 @@ interface AppContextValue {
   shoppingItems: ShoppingItem[];
   loading: boolean;
   storageMode: StorageMode;
+  isOnline: boolean;
+  pendingSyncCount: number;
   uncheckedShoppingCount: number;
   timers: ActiveTimer[];
   startTimer: (label: string, seconds: number) => void;
@@ -64,6 +74,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const storageMode = getStorageMode();
 
   const showToast = useCallback(
@@ -164,17 +176,97 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       setRecipes(r);
       setShoppingItems(s);
+      void saveOfflineMirror(r, s);
     } catch (err) {
-      console.error("Failed loading recipes:", err);
-      showToast("Kunne ikke hente dine opskrifter.", "error");
+      console.warn("Falling back to offline mirror:", err);
+      const mirror = await loadOfflineMirror();
+      if (mirror.recipes.length > 0 || mirror.shoppingItems.length > 0) {
+        setRecipes(mirror.recipes);
+        setShoppingItems(mirror.shoppingItems);
+      } else {
+        showToast("Kunne ikke hente dine opskrifter.", "error");
+      }
     } finally {
       setLoading(false);
     }
   }, [showToast]);
 
+  const flushOfflineQueue = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const ops = await listOfflineOps();
+    setPendingSyncCount(ops.length);
+    if (ops.length === 0) return;
+
+    const repo = getRepository();
+    let syncedAny = false;
+    for (const op of ops) {
+      try {
+        if (op.type === "toggle_shopping") {
+          await repo.toggleShoppingItem(op.itemId);
+        } else if (op.type === "delete_shopping") {
+          await repo.deleteShoppingItem(op.itemId);
+        } else if (op.type === "clear_checked_shopping") {
+          await repo.clearCheckedShoppingItems();
+        } else if (op.type === "add_shopping") {
+          await repo.addShoppingItems(op.items);
+        } else if (op.type === "toggle_favorite") {
+          await repo.toggleFavorite(op.recipeId);
+        }
+        await removeOfflineOp(op.id);
+        syncedAny = true;
+      } catch {
+        break;
+      }
+    }
+    const remaining = await listOfflineOps();
+    setPendingSyncCount(remaining.length);
+    if (syncedAny) {
+      await refreshAll();
+      if (remaining.length === 0) {
+        showToast("Offline-ændringer synkroniseret til skyen!");
+      }
+    }
+  }, [refreshAll, showToast]);
+
   useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void flushOfflineQueue().then(() => refreshAll());
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void flushOfflineQueue().then(() => refreshAll());
+      }
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    void listOfflineOps().then((ops) => setPendingSyncCount(ops.length));
+    void flushOfflineQueue().then(() => refreshAll());
+
+    const unsubscribeRealtime = subscribeToSupabaseChanges(() => {
+      void refreshAll();
+    });
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      unsubscribeRealtime();
+    };
+  }, [flushOfflineQueue, refreshAll]);
 
   const saveRecipe = useCallback(
     async (draft: RecipeDraft) => {
@@ -198,22 +290,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRecipes((prev) => prev.filter((r) => r.id !== id));
   }, []);
 
-  const toggleFavorite = useCallback(async (id: string) => {
-    const repo = getRepository();
-    // Optimistic update
-    setRecipes((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, isFavorite: !r.isFavorite } : r))
-    );
-    try {
-      const updated = await repo.toggleFavorite(id);
-      if (updated) {
-        setRecipes((prev) => prev.map((r) => (r.id === id ? updated : r)));
+  const toggleFavorite = useCallback(
+    async (id: string) => {
+      const repo = getRepository();
+      const nextRecipes = recipes.map((r) =>
+        r.id === id ? { ...r, isFavorite: !r.isFavorite } : r
+      );
+      setRecipes(nextRecipes);
+      void saveOfflineMirror(nextRecipes, shoppingItems);
+      try {
+        const updated = await repo.toggleFavorite(id);
+        if (updated) {
+          setRecipes((prev) => prev.map((r) => (r.id === id ? updated : r)));
+        }
+      } catch {
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "toggle_favorite",
+          recipeId: id,
+          createdAt: new Date().toISOString(),
+        });
+        setPendingSyncCount((c) => c + 1);
       }
-    } catch (err) {
-      console.error(err);
-      await refreshAll();
-    }
-  }, [refreshAll]);
+    },
+    [recipes, shoppingItems]
+  );
 
   const addShoppingItems = useCallback(
     async (items: Array<Omit<ShoppingItem, "id" | "createdAt" | "checked">>) => {
@@ -221,34 +322,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const repo = getRepository();
       const plan = planShoppingMerge(shoppingItems, items);
 
-      // Update merged existing items
-      const updatedRecords: ShoppingItem[] = [];
-      for (const patch of plan.toUpdate) {
-        const res = await repo.updateShoppingItem(patch.id, {
-          amount: patch.amount,
-          unit: patch.unit,
-          recipeTitle: patch.recipeTitle,
+      try {
+        const updatedRecords: ShoppingItem[] = [];
+        for (const patch of plan.toUpdate) {
+          const res = await repo.updateShoppingItem(patch.id, {
+            amount: patch.amount,
+            unit: patch.unit,
+            recipeTitle: patch.recipeTitle,
+          });
+          if (res) updatedRecords.push(res);
+        }
+
+        const created =
+          plan.toCreate.length > 0
+            ? await repo.addShoppingItems(plan.toCreate)
+            : [];
+
+        setShoppingItems((prev) => {
+          const next = prev.map((existing) => {
+            const match = updatedRecords.find((u) => u.id === existing.id);
+            return match ?? existing;
+          });
+          const combined = [...created, ...next];
+          void saveOfflineMirror(recipes, combined);
+          return combined;
         });
-        if (res) updatedRecords.push(res);
+
+        return { added: created.length, merged: updatedRecords.length };
+      } catch {
+        // Offline fallback: update local state + mirror + queue for sync
+        const now = new Date().toISOString();
+        const optimisticCreated: ShoppingItem[] = plan.toCreate.map((c) => ({
+          ...c,
+          id: generateId(),
+          checked: false,
+          createdAt: now,
+        }));
+        const nextList = [
+          ...optimisticCreated,
+          ...shoppingItems.map((ex) => {
+            const p = plan.toUpdate.find((u) => u.id === ex.id);
+            return p ? { ...ex, ...p } : ex;
+          }),
+        ];
+        setShoppingItems(nextList);
+        void saveOfflineMirror(recipes, nextList);
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "add_shopping",
+          items,
+          createdAt: now,
+        });
+        setPendingSyncCount((c) => c + 1);
+        return {
+          added: plan.toCreate.length,
+          merged: plan.toUpdate.length,
+        };
       }
-
-      // Insert genuinely new items
-      const created =
-        plan.toCreate.length > 0
-          ? await repo.addShoppingItems(plan.toCreate)
-          : [];
-
-      setShoppingItems((prev) => {
-        const next = prev.map((existing) => {
-          const match = updatedRecords.find((u) => u.id === existing.id);
-          return match ?? existing;
-        });
-        return [...created, ...next];
-      });
-
-      return { added: created.length, merged: updatedRecords.length };
     },
-    [shoppingItems]
+    [shoppingItems, recipes]
   );
 
   const consolidateShoppingList = useCallback(async () => {
@@ -309,33 +441,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleShoppingItem = useCallback(
     async (id: string) => {
       const repo = getRepository();
-      setShoppingItems((prev) =>
-        prev
-          .map((item) =>
-            item.id === id ? { ...item, checked: !item.checked } : item
-          )
-          .sort((a, b) => Number(a.checked) - Number(b.checked))
-      );
+      const nextList = shoppingItems
+        .map((item) =>
+          item.id === id ? { ...item, checked: !item.checked } : item
+        )
+        .sort((a, b) => Number(a.checked) - Number(b.checked));
+      setShoppingItems(nextList);
+      void saveOfflineMirror(recipes, nextList);
       try {
         await repo.toggleShoppingItem(id);
       } catch {
-        await refreshAll();
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "toggle_shopping",
+          itemId: id,
+          createdAt: new Date().toISOString(),
+        });
+        setPendingSyncCount((c) => c + 1);
       }
     },
-    [refreshAll]
+    [shoppingItems, recipes]
   );
 
-  const deleteShoppingItem = useCallback(async (id: string) => {
-    const repo = getRepository();
-    setShoppingItems((prev) => prev.filter((i) => i.id !== id));
-    await repo.deleteShoppingItem(id);
-  }, []);
+  const deleteShoppingItem = useCallback(
+    async (id: string) => {
+      const repo = getRepository();
+      const nextList = shoppingItems.filter((i) => i.id !== id);
+      setShoppingItems(nextList);
+      void saveOfflineMirror(recipes, nextList);
+      try {
+        await repo.deleteShoppingItem(id);
+      } catch {
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "delete_shopping",
+          itemId: id,
+          createdAt: new Date().toISOString(),
+        });
+        setPendingSyncCount((c) => c + 1);
+      }
+    },
+    [shoppingItems, recipes]
+  );
 
   const clearCheckedShoppingItems = useCallback(async () => {
     const repo = getRepository();
-    setShoppingItems((prev) => prev.filter((i) => !i.checked));
-    await repo.clearCheckedShoppingItems();
-  }, []);
+    const nextList = shoppingItems.filter((i) => !i.checked);
+    setShoppingItems(nextList);
+    void saveOfflineMirror(recipes, nextList);
+    try {
+      await repo.clearCheckedShoppingItems();
+    } catch {
+      await enqueueOfflineOp({
+        id: generateId(),
+        type: "clear_checked_shopping",
+        createdAt: new Date().toISOString(),
+      });
+      setPendingSyncCount((c) => c + 1);
+    }
+  }, [shoppingItems, recipes]);
 
   const restoreSeedRecipes = useCallback(async () => {
     const repo = getRepository();
@@ -364,6 +528,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shoppingItems,
       loading,
       storageMode,
+      isOnline,
+      pendingSyncCount,
       uncheckedShoppingCount,
       timers,
       startTimer,
@@ -388,6 +554,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shoppingItems,
       loading,
       storageMode,
+      isOnline,
+      pendingSyncCount,
       uncheckedShoppingCount,
       timers,
       startTimer,
