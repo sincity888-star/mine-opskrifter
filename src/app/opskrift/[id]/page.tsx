@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Share2,
   ShoppingBasket,
   Sun,
   Timer,
@@ -26,6 +27,7 @@ import { RecipeCover } from "@/components/RecipeCover";
 import { RecipeEditor } from "@/components/RecipeEditor";
 import { CookingFocusModal } from "@/components/CookingFocusModal";
 import { AddToMealPlanModal } from "@/components/AddToMealPlanModal";
+import { ShareRecipeModal } from "@/components/ShareRecipeModal";
 import {
   extractDomain,
   formatDuration,
@@ -61,6 +63,7 @@ export default function RecipeDetailPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [showMealPlanModal, setShowMealPlanModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [servings, setServings] = useState<number>(4);
   const [checkedIngredients, setCheckedIngredients] = useState<Set<string>>(
     new Set()
@@ -268,7 +271,7 @@ export default function RecipeDetailPage() {
   return (
     <article className="max-w-5xl mx-auto space-y-7">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E8DFD3] px-4 py-2 text-sm font-medium text-[#26211D] hover:border-[#D4C7B7]"
@@ -307,6 +310,16 @@ export default function RecipeDetailPage() {
               className="w-4 h-4"
               fill={recipe.isFavorite ? "currentColor" : "none"}
             />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            aria-label="Del opskriftskort"
+            title="Del opskriftskort / Print"
+            className="h-10 w-10 rounded-full bg-white border border-[#E8DFD3] text-[#6E6359] hover:text-[#C25E3E] flex items-center justify-center"
+          >
+            <Share2 className="w-4 h-4" />
           </button>
 
           <button
@@ -681,6 +694,14 @@ export default function RecipeDetailPage() {
           recipe={recipe}
           servings={servings}
           onClose={() => setShowMealPlanModal(false)}
+        />
+      )}
+
+      {showShareModal && (
+        <ShareRecipeModal
+          recipe={recipe}
+          servings={servings}
+          onClose={() => setShowShareModal(false)}
         />
       )}
     </article>

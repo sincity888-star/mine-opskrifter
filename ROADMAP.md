@@ -37,8 +37,8 @@ En levende liste over funktioner i **Mine Opskrifter**, så vi altid kan samle t
   - Enkel ugekalender (`/ugeplan`) til at planlægge aftensmad mandag–søndag (opskrifter + fritekst som *Rester*/*Rugbrød*, flyt/byt mellem dage, portionsjustering, knap på opskriftssiden) og lægge hele ugens manglende varer på indkøbslisten med ét klik.
 - [ ] **Læs højt (Håndfri dansk oplæsning i Fokus-madlavning):**
   - Tryk "Læs trin højt" i Fokus-madlavning (dansk Web Speech API + evt. næste/forrige), så man ikke behøver røre skærmen med beskidte fingre.
-- [ ] **#9 Del opskriftskort ("Send til en ven" / Print & PDF):**
-  - Del en reklamefri visning (offentligt delingslink pr. opskrift) eller et pænt *"by Sincity"*-opskriftskort via SMS/WhatsApp eller printvenlig PDF.
+- [x] **#9 Del opskriftskort ("Send til en ven" / Print & PDF):**
+  - Del en reklamefri visning (`/del/[id]` uden kodekrav, med OpenGraph-billede til SMS/WhatsApp) eller kopiér som tekst / printvenlig PDF med *"by Sincity"*-signatur.
 - [ ] **#11 Flerbruger & personlige husstande (erstat én fælles `HOUSEHOLD_PASSWORD`):**
   - Skift fra global husstandskode til **Supabase Auth** (Google-login / Magic Link / email) med `user_id` + `household_id` + RLS i Supabase.
   - Valgfri **personlig husstands-invitationskode**, så par/familier stadig kan dele kogebog & indkøbsliste indbyrdes, helt adskilt fra andre brugere.

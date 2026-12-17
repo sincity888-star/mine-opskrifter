@@ -7,6 +7,7 @@ import {
 
 const PUBLIC_PATHS = [
   "/login",
+  "/del",
   "/api/auth",
   "/manifest.webmanifest",
   "/sw.js",

@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { storageMode, isOnline, pendingSyncCount, uncheckedShoppingCount } =
     useApp();
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname.startsWith("/del")) {
     return <main className="min-h-dvh bg-[#FAF7F2]">{children}</main>;
   }
 
@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh flex flex-col bg-[#FAF7F2]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 safe-top bg-[#FAF7F2]/90 backdrop-blur-md border-b border-[#E8DFD3]/80">
+      <header className="sticky top-0 z-30 safe-top bg-[#FAF7F2]/90 backdrop-blur-md border-b border-[#E8DFD3]/80 print:hidden">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link
             href="/"
@@ -133,7 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Bottom Navigation Bar */}
       <nav
         aria-label="Hovednavigation"
-        className="fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-lg border-t border-[#E8DFD3] safe-bottom shadow-[0_-4px_24px_rgba(38,33,29,0.05)]"
+        className="fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-lg border-t border-[#E8DFD3] safe-bottom shadow-[0_-4px_24px_rgba(38,33,29,0.05)] print:hidden"
       >
         <div className="mx-auto max-w-xl px-1 sm:px-4 h-16 grid grid-cols-5 items-center">
           <Link
