@@ -17,23 +17,29 @@ import {
   RotateCcw,
   Share2,
   ShoppingBasket,
+  Sparkles,
+  Star,
   Sun,
   Timer,
   Trash2,
   Users,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { formatDaysAgoDanish } from "@/lib/recipeMetaStore";
 import { RecipeCover } from "@/components/RecipeCover";
 import { RecipeEditor } from "@/components/RecipeEditor";
 import { CookingFocusModal } from "@/components/CookingFocusModal";
 import { AddToMealPlanModal } from "@/components/AddToMealPlanModal";
 import { ShareRecipeModal } from "@/components/ShareRecipeModal";
+import { KitchenHelperModal } from "@/components/KitchenHelperModal";
 import {
   extractDomain,
   formatDuration,
   scaleAmount,
 } from "@/lib/formatters";
 import { extractTimersFromText } from "@/lib/timerUtils";
+import { matchIngredientsInStep } from "@/lib/ingredientMatcher";
 import { getCategoryMeta } from "@/lib/categories";
 import { RecipeDraft, RecipeIngredient } from "@/types/recipe";
 
@@ -52,6 +58,9 @@ export default function RecipeDetailPage() {
     deleteRecipe,
     addShoppingItems,
     startTimer,
+    getRecipeMeta,
+    rateRecipe,
+    markRecipeCookedToday,
     showToast,
   } = useApp();
 
@@ -64,6 +73,7 @@ export default function RecipeDetailPage() {
   const [focusMode, setFocusMode] = useState(false);
   const [showMealPlanModal, setShowMealPlanModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showHelperModal, setShowHelperModal] = useState(false);
   const [servings, setServings] = useState<number>(4);
   const [checkedIngredients, setCheckedIngredients] = useState<Set<string>>(
     new Set()
@@ -401,6 +411,14 @@ export default function RecipeDetailPage() {
               <CalendarDays className="w-4 h-4 text-[#C25E3E]" />
               Tilføj til ugeplan
             </button>
+            <button
+              type="button"
+              onClick={() => setShowHelperModal(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-[#26211D] hover:bg-[#3A322C] text-[#FAF7F2] px-4 py-2.5 text-sm font-semibold transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-[#E6B36A]" />
+              Køkkenhjælper
+            </button>
             {duration && (
               <div className="inline-flex items-center gap-1.5 rounded-2xl bg-white border border-[#E8DFD3] px-3.5 py-2">
                 <Clock className="w-4 h-4 text-[#C25E3E]" />
@@ -423,6 +441,59 @@ export default function RecipeDetailPage() {
               </a>
             )}
           </div>
+
+          {/* Rating & Cooked Today Strip */}
+          {(() => {
+            const rMeta = getRecipeMeta(recipe.id);
+            const cookedLabel = formatDaysAgoDanish(rMeta.lastCookedAt);
+            return (
+              <div className="flex flex-wrap items-center gap-3 pt-1 print:hidden">
+                <div
+                  className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E8DFD3] px-3 py-1.5"
+                  aria-label="Bedøm opskrift"
+                >
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = (rMeta.rating ?? 0) >= star;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() =>
+                          rateRecipe(
+                            recipe.id,
+                            rMeta.rating === star ? null : star
+                          )
+                        }
+                        aria-label={`Giv ${star} stjerner`}
+                        className="p-0.5 transition-transform hover:scale-110"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            active
+                              ? "text-[#D49643] fill-[#D49643]"
+                              : "text-[#D4C7B7]"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => markRecipeCookedToday(recipe.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+                    cookedLabel === "Lavet i dag"
+                      ? "bg-[#ECF2EC] text-[#3F563E] border-[#D3E0D2]"
+                      : "bg-white text-[#6E6359] border-[#E8DFD3] hover:border-[#5A7358] hover:text-[#26211D]"
+                  }`}
+                >
+                  <UtensilsCrossed className="w-3.5 h-3.5 text-[#5A7358]" />
+                  {cookedLabel || "Markér som lavet i dag"}
+                </button>
+              </div>
+            );
+          })()}
         </div>
       </header>
 
@@ -563,6 +634,11 @@ export default function RecipeDetailPage() {
               {recipe.steps.map((step, idx) => {
                 const done = checkedSteps.has(step.id);
                 const stepTimers = extractTimersFromText(step.text);
+                const stepIngredients = matchIngredientsInStep(
+                  step.text,
+                  recipe.ingredients,
+                  scaleFactor
+                );
                 return (
                   <li key={step.id}>
                     <div
@@ -598,6 +674,18 @@ export default function RecipeDetailPage() {
                         >
                           {step.text}
                         </p>
+                        {stepIngredients.length > 0 && !done && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {stepIngredients.map((si) => (
+                              <span
+                                key={si.id}
+                                className="inline-flex items-center rounded-full bg-[#ECF2EC] text-[#3F563E] px-2.5 py-0.5 text-[11px] font-semibold"
+                              >
+                                {si.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {stepTimers.length > 0 && (
                           <div className="flex flex-wrap gap-2">
                             {stepTimers.map((t) => (
@@ -702,6 +790,18 @@ export default function RecipeDetailPage() {
           recipe={recipe}
           servings={servings}
           onClose={() => setShowShareModal(false)}
+        />
+      )}
+
+      {showHelperModal && (
+        <KitchenHelperModal
+          recipe={recipe}
+          servings={servings}
+          onSaveNote={async (updatedNotes) => {
+            await saveRecipe({ ...recipe, notes: updatedNotes });
+            setNotesDraft(updatedNotes);
+          }}
+          onClose={() => setShowHelperModal(false)}
         />
       )}
     </article>

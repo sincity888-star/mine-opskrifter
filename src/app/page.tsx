@@ -2,15 +2,34 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, Sparkles, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Dices, Plus, Refrigerator, Search, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { RecipeCard } from "@/components/RecipeCard";
+import { FridgeSearchModal } from "@/components/FridgeSearchModal";
 import { CATEGORY_NAMES } from "@/lib/categories";
 
 export default function HomePage() {
-  const { recipes, loading, toggleFavorite } = useApp();
+  const router = useRouter();
+  const { recipes, loading, toggleFavorite, getRecipeMeta, showToast } = useApp();
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Alle");
+  const [showFridgeModal, setShowFridgeModal] = useState(false);
+
+  const handleSurpriseMe = () => {
+    if (recipes.length === 0) return;
+    // Prefer recipes not cooked in the last 7 days, or fall back to full list
+    const weekAgo = Date.now() - 7 * 86400000;
+    const freshPool = recipes.filter((r) => {
+      const last = getRecipeMeta(r.id).lastCookedAt;
+      if (!last) return true;
+      return new Date(last).getTime() < weekAgo;
+    });
+    const pool = freshPool.length > 0 ? freshPool : recipes;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    showToast(`Overraskelse: Hvad med "${picked.title}"? 🎲`);
+    router.push(`/opskrift/${picked.id}`);
+  };
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { Alle: recipes.length };
@@ -52,13 +71,36 @@ export default function HomePage() {
             </h1>
           </div>
 
-          <Link
-            href="/tilfoej"
-            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-[#C25E3E] hover:bg-[#A94D30] text-white px-5 py-2.5 text-sm font-semibold shadow-sm transition-all active:scale-[0.98]"
-          >
-            <Plus className="w-4 h-4" />
-            Tilføj fra link eller screenshot
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {recipes.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowFridgeModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E8DFD3] hover:border-[#5A7358] text-[#26211D] px-4 py-2 text-xs sm:text-sm font-semibold shadow-2xs transition-colors"
+                >
+                  <Refrigerator className="w-4 h-4 text-[#5A7358]" />
+                  Tøm køleskabet
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSurpriseMe}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F3ECE2] hover:bg-[#EAE0D3] text-[#26211D] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <Dices className="w-4 h-4 text-[#C25E3E]" />
+                  Overrask os!
+                </button>
+              </>
+            )}
+
+            <Link
+              href="/tilfoej"
+              className="hidden sm:inline-flex items-center gap-2 rounded-full bg-[#C25E3E] hover:bg-[#A94D30] text-white px-5 py-2 text-sm font-semibold shadow-sm transition-all active:scale-[0.98]"
+            >
+              <Plus className="w-4 h-4" />
+              Tilføj opskrift
+            </Link>
+          </div>
         </div>
 
         {/* Search Input */}
@@ -181,6 +223,13 @@ export default function HomePage() {
             </Link>
           </div>
         </section>
+      )}
+
+      {showFridgeModal && (
+        <FridgeSearchModal
+          recipes={recipes}
+          onClose={() => setShowFridgeModal(false)}
+        />
       )}
     </div>
   );

@@ -29,6 +29,11 @@ import {
   saveOfflineMirror,
 } from "@/lib/storage/offlineCache";
 import { subscribeToSupabaseChanges } from "@/lib/storage/supabaseRealtime";
+import {
+  loadRecipeMetaMap,
+  RecipeMetaEntry,
+  updateRecipeMeta,
+} from "@/lib/recipeMetaStore";
 
 export interface ActiveTimer {
   id: string;
@@ -71,6 +76,9 @@ interface AppContextValue {
   toggleShoppingItem: (id: string) => Promise<void>;
   deleteShoppingItem: (id: string) => Promise<void>;
   clearCheckedShoppingItems: () => Promise<void>;
+  getRecipeMeta: (id: string) => RecipeMetaEntry;
+  rateRecipe: (id: string, rating: number | null) => void;
+  markRecipeCookedToday: (id: string) => void;
   saveMealPlanEntry: (draft: MealPlanDraft) => Promise<MealPlanEntry>;
   deleteMealPlanEntry: (id: string) => Promise<void>;
   moveOrSwapMealPlanEntry: (
@@ -89,6 +97,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [mealPlanEntries, setMealPlanEntries] = useState<MealPlanEntry[]>([]);
   const [mealPlanTableMissing, setMealPlanTableMissing] = useState(false);
+  const [recipeMetaMap, setRecipeMetaMap] = useState<
+    Record<string, RecipeMetaEntry>
+  >({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
@@ -272,6 +283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     setIsOnline(navigator.onLine);
+    setRecipeMetaMap(loadRecipeMetaMap());
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -545,6 +557,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [shoppingItems, recipes]);
 
+  const getRecipeMeta = useCallback(
+    (id: string): RecipeMetaEntry => recipeMetaMap[id] ?? {},
+    [recipeMetaMap]
+  );
+
+  const rateRecipe = useCallback(
+    (id: string, rating: number | null) => {
+      setRecipeMetaMap(updateRecipeMeta(id, { rating }));
+      showToast(
+        rating ? `Gav ${rating} ud af 5 stjerner!` : "Bedømmelse fjernet",
+        "info"
+      );
+    },
+    [showToast]
+  );
+
+  const markRecipeCookedToday = useCallback(
+    (id: string) => {
+      const nowIso = new Date().toISOString();
+      setRecipeMetaMap(updateRecipeMeta(id, { lastCookedAt: nowIso }));
+      showToast("Registreret som lavet i dag! 🍽️");
+    },
+    [showToast]
+  );
+
   const saveMealPlanEntry = useCallback(
     async (draft: MealPlanDraft): Promise<MealPlanEntry> => {
       const repo = getRepository();
@@ -702,6 +739,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleShoppingItem,
       deleteShoppingItem,
       clearCheckedShoppingItems,
+      getRecipeMeta,
+      rateRecipe,
+      markRecipeCookedToday,
       saveMealPlanEntry,
       deleteMealPlanEntry,
       moveOrSwapMealPlanEntry,
@@ -733,6 +773,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleShoppingItem,
       deleteShoppingItem,
       clearCheckedShoppingItems,
+      getRecipeMeta,
+      rateRecipe,
+      markRecipeCookedToday,
       saveMealPlanEntry,
       deleteMealPlanEntry,
       moveOrSwapMealPlanEntry,

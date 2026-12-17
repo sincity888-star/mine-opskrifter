@@ -1,17 +1,30 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   List,
+  Mic,
+  MicOff,
   Timer,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { Recipe } from "@/types/recipe";
 import { scaleAmount } from "@/lib/formatters";
 import { extractTimersFromText, formatCountdown } from "@/lib/timerUtils";
+import { matchIngredientsInStep } from "@/lib/ingredientMatcher";
+import {
+  createVoiceCommandListener,
+  isSpeechSynthesisSupported,
+  isVoiceCommandsSupported,
+  speakDanish,
+  stopSpeaking,
+  VoiceCommand,
+} from "@/lib/speechUtils";
 import { useApp } from "./AppProvider";
 
 interface CookingFocusModalProps {
@@ -32,13 +45,89 @@ export function CookingFocusModal({
   const { timers, startTimer } = useApp();
   const [stepIdx, setStepIdx] = useState(0);
   const [showIngredients, setShowIngredients] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [listening, setListening] = useState(false);
   const touchStartX = useRef<number | null>(null);
+  const voiceListenerRef = useRef<{ start: () => void; stop: () => void } | null>(
+    null
+  );
+
+  const speechSupported = useMemo(() => isSpeechSynthesisSupported(), []);
+  const voiceSupported = useMemo(() => isVoiceCommandsSupported(), []);
 
   const steps = recipe.steps;
   const totalSteps = steps.length;
   const currentStep = steps[stepIdx];
   const scaleFactor = servings / (recipe.servings || 4);
   const stepTimers = currentStep ? extractTimersFromText(currentStep.text) : [];
+  const stepIngredients = useMemo(
+    () =>
+      currentStep
+        ? matchIngredientsInStep(
+            currentStep.text,
+            recipe.ingredients,
+            scaleFactor
+          )
+        : [],
+    [currentStep, recipe.ingredients, scaleFactor]
+  );
+
+  const speakCurrentStep = useCallback(
+    (idxToSpeak: number) => {
+      const target = steps[idxToSpeak];
+      if (!target) return;
+      speakDanish(`Trin ${idxToSpeak + 1}. ${target.text}`, {
+        onStart: () => setSpeaking(true),
+        onEnd: () => setSpeaking(false),
+      });
+    },
+    [steps]
+  );
+
+  useEffect(() => {
+    if (autoSpeak && !showIngredients && currentStep) {
+      speakCurrentStep(stepIdx);
+    }
+  }, [stepIdx, autoSpeak, showIngredients, currentStep, speakCurrentStep]);
+
+  // Clean up speech & voice listener on close/unmount
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      voiceListenerRef.current?.stop();
+    };
+  }, []);
+
+  const handleToggleVoice = () => {
+    if (listening) {
+      voiceListenerRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    if (!voiceListenerRef.current) {
+      voiceListenerRef.current = createVoiceCommandListener(
+        (cmd: VoiceCommand) => {
+          if (cmd === "next") {
+            setShowIngredients(false);
+            setStepIdx((i) => Math.min(totalSteps - 1, i + 1));
+          } else if (cmd === "prev") {
+            setShowIngredients(false);
+            setStepIdx((i) => Math.max(0, i - 1));
+          } else if (cmd === "repeat") {
+            setStepIdx((curr) => {
+              speakCurrentStep(curr);
+              return curr;
+            });
+          } else if (cmd === "ingredients") {
+            setShowIngredients((v) => !v);
+          }
+        },
+        (isNowListening) => setListening(isNowListening)
+      );
+    }
+    voiceListenerRef.current.start();
+  };
 
   // Keyboard navigation
   useEffect(() => {
@@ -85,17 +174,70 @@ export function CookingFocusModal({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {speechSupported && !showIngredients && currentStep && (
+            <button
+              type="button"
+              onClick={() => {
+                if (speaking) {
+                  stopSpeaking();
+                  setSpeaking(false);
+                  setAutoSpeak(false);
+                } else {
+                  setAutoSpeak(true);
+                  speakCurrentStep(stepIdx);
+                }
+              }}
+              title={speaking ? "Stop oplæsning" : "Læs trin højt på dansk"}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
+                speaking || autoSpeak
+                  ? "bg-[#5A7358] text-white border-[#5A7358]"
+                  : "bg-[#F3ECE2] text-[#26211D] border-[#E8DFD3]"
+              }`}
+            >
+              {speaking || autoSpeak ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+              <span className="hidden sm:inline">
+                {speaking ? "Læser..." : autoSpeak ? "Auto-læs" : "Læs højt"}
+              </span>
+            </button>
+          )}
+
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              title="Håndfri stemmestyring (sig 'næste', 'tilbage', 'gentag')"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
+                listening
+                  ? "bg-[#C25E3E] text-white border-[#C25E3E] animate-pulse"
+                  : "bg-[#F3ECE2] text-[#26211D] border-[#E8DFD3]"
+              }`}
+            >
+              {listening ? (
+                <Mic className="w-4 h-4" />
+              ) : (
+                <MicOff className="w-4 h-4" />
+              )}
+              <span className="hidden md:inline">
+                {listening ? "Lytter" : "Stemme"}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowIngredients((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
               showIngredients
                 ? "bg-[#26211D] text-white border-[#26211D]"
                 : "bg-[#F3ECE2] text-[#26211D] border-[#E8DFD3]"
             }`}
           >
             <List className="w-4 h-4" />
-            Ingredienser
+            <span className="hidden sm:inline">Ingredienser</span>
           </button>
 
           <button
@@ -201,6 +343,25 @@ export function CookingFocusModal({
             <p className="font-editorial text-2xl sm:text-3xl md:text-4xl text-[#26211D] leading-snug">
               {currentStep.text}
             </p>
+
+            {stepIngredients.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {stepIngredients.map((si) => (
+                  <span
+                    key={si.id}
+                    className="inline-flex items-center rounded-full bg-[#ECF2EC] border border-[#D3E0D2] text-[#3F563E] px-3.5 py-1.5 text-xs sm:text-sm font-semibold"
+                  >
+                    {si.label}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {listening && (
+              <p className="text-xs text-[#C25E3E] font-medium">
+                🎙️ Håndfri aktiv: Sig &ldquo;næste&rdquo;, &ldquo;tilbage&rdquo;, &ldquo;gentag&rdquo; eller &ldquo;ingredienser&rdquo;
+              </p>
+            )}
 
             {stepTimers.length > 0 && (
               <div className="flex flex-wrap gap-2.5 pt-2">

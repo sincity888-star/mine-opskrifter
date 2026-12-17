@@ -35,8 +35,14 @@ En levende liste over funktioner i **Mine Opskrifter**, så vi altid kan samle t
 ## Planlagt til næste arbejdspas (Version 4)
 - [x] **#5 Uge-madplan (Man–Søn) med 1-kliks ugeindkøb:**
   - Enkel ugekalender (`/ugeplan`) til at planlægge aftensmad mandag–søndag (opskrifter + fritekst som *Rester*/*Rugbrød*, flyt/byt mellem dage, portionsjustering, knap på opskriftssiden) og lægge hele ugens manglende varer på indkøbslisten med ét klik.
-- [ ] **Læs højt (Håndfri dansk oplæsning i Fokus-madlavning):**
-  - Tryk "Læs trin højt" i Fokus-madlavning (dansk Web Speech API + evt. næste/forrige), så man ikke behøver røre skærmen med beskidte fingre.
+- [x] **Læs højt & Stemmestyring (Håndfri oplæsning i Fokus-madlavning):**
+  - Dansk oplæsning (`Læs højt` / `Auto-læs`) + stemmestyring (*"næste"*, *"tilbage"*, *"gentag"*, *"ingredienser"*) samt inline skalerede ingrediens-chips på hvert trin.
+- [x] **#7 AI-Køkkenhjælper direkte på opskriften:**
+  - Hurtige knapper på opskriften som *"Mangler du en ingrediens?"*, *"Lav i airfryer"*, *"Gør vegetarisk"* eller *"Gør børnevenlig"* drevet af Gemini med 1-kliks gem i noter.
+- [x] **#8 "Tøm køleskabet" + Stjerner, "Lavet i dag" & "Overrask os!":**
+  - Stjernebedømmelse (1–5), knap til *"Lavet i dag"*, tilfældig ret-knap (*Overrask os!*) og køleskabssøgning der matcher opskrifter og sender manglende varer til indkøbslisten.
+- [ ] **Idé C – "Indsæt tekst"-import (Facebook, SMS & Reels):**
+  - Ekstra fane i `/tilfoej` til at indsætte rå opskriftstekst direkte.
 - [x] **#9 Del opskriftskort ("Send til en ven" / Print & PDF):**
   - Del en reklamefri visning (`/del/[id]` uden kodekrav, med OpenGraph-billede til SMS/WhatsApp) eller kopiér som tekst / printvenlig PDF med *"by Sincity"*-signatur.
 - [ ] **#11 Flerbruger & personlige husstande (erstat én fælles `HOUSEHOLD_PASSWORD`):**
@@ -54,7 +60,3 @@ En levende liste over funktioner i **Mine Opskrifter**, så vi altid kan samle t
 ---
 
 ## Øvrige kommende opgraderinger (på vores liste til senere)
-- [ ] **#7 AI-Køkkenhjælper direkte på opskriften:**
-  - Hurtige knapper på opskriften som *"Mangler du en ingrediens?"*, *"Gør vegetarisk"* eller *"Tilpas til airfryer"* drevet af Gemini.
-- [ ] **#8 "Hvad har jeg i køleskabet?" + Bedømmelse & historik:**
-  - Stjernebedømmelse (1–5), dato for *"Sidst lavet"* og køleskabssøgning der matcher opskrifter ud fra 2–3 ingredienser du allerede har.

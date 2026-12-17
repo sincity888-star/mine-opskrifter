@@ -2,10 +2,11 @@
 
 import React from "react";
 import Link from "next/link";
-import { Camera, Clock, Heart, Link2, Users } from "lucide-react";
+import { Camera, Clock, Heart, Link2, Star, Users } from "lucide-react";
 import { Recipe } from "@/types/recipe";
 import { formatDuration } from "@/lib/formatters";
 import { getCategoryMeta } from "@/lib/categories";
+import { useApp } from "./AppProvider";
 import { RecipeCover } from "./RecipeCover";
 
 interface RecipeCardProps {
@@ -14,6 +15,8 @@ interface RecipeCardProps {
 }
 
 export function RecipeCard({ recipe, onToggleFavorite }: RecipeCardProps) {
+  const { getRecipeMeta } = useApp();
+  const meta = getRecipeMeta(recipe.id);
   const duration = formatDuration(recipe.prepMinutes, recipe.cookMinutes);
   const catMeta = getCategoryMeta(recipe.category);
 
@@ -111,6 +114,12 @@ export function RecipeCard({ recipe, onToggleFavorite }: RecipeCardProps) {
               <Users className="w-3.5 h-3.5 text-[#5A7358]" />
               {recipe.servings} pers.
             </span>
+            {meta.rating && meta.rating > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-[#C25E3E]">
+                <Star className="w-3.5 h-3.5 fill-current" />
+                {meta.rating}
+              </span>
+            )}
           </div>
           <span className="text-[11px] text-[#8E8176]">
             {recipe.ingredients.length} ingredienser

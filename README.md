@@ -5,7 +5,8 @@ En personlig, reklamefri mobil- og tablet-PWA i varm nordisk kogebogsstil. Saml 
 ## Funktioner
 - **AI-import fra Link:** Indsæt et link fra en madblog eller opskriftsside – appen henter billedet, fjerner reklamer/fyldtekst, oversætter til dansk og omregner amerikanske mål (`cups`, `oz`, `°F`) til danske mål (`dl`, `g`, `°C`).
 - **AI-import fra Screenshot / Foto:** Upload et screenshot (f.eks. fra Instagram eller en kogebog), udtræk opskriften med Gemini Vision, beskær evt. et madbillede direkte ud af screenshotet, eller klik **"Generér madbillede med AI"**.
-- **Køkken-visning & Fokus-madlavning:** Side-om-side visning på tablet, klikbare nedtællings-timere direkte i opskriftstrinene, fuldskærms *"Fokus-madlavning"* med swipe, portions-omregner og **"Hold skærm tændt"**.
+- **Fokus-madlavning med Læs højt, Stemme & Inline ingredienser:** Side-om-side visning på tablet, klikbare timere, skalerede ingrediens-mængder direkte i hvert trin, dansk oplæsning + stemmestyring (*"næste"*, *"tilbage"*), og **AI-Køkkenhjælper** (*mangler ingrediens / airfryer / vegetar*).
+- **Tøm køleskabet, Stjerner & Overrask os:** Match opskrifter ud fra hvad du har i køleskabet, giv 1–5 stjerner og markér *"Lavet i dag"*.
 - **Ugeplan (Man–Søn) med 1-kliks ugeindkøb:** Planlæg ugens dage med opskrifter eller hurtig fritekst (*Rester*, *Rugbrød*), flyt/byt mellem dage, justér portioner og send alle ugens varer på indkøbslisten med ét klik.
 - **Del opskriftskort & Print/PDF:** Del et reklamefrit link (`/del/[id]`) med venner og familie uden login-mur, kopiér som SMS-tekst eller print direkte til PDF.
 - **Smart indkøbsliste & Supermarkedspriser:** Lægger automatisk ens varer sammen, sorterer dem efter afdeling i supermarkedet, og lader dig vælge butik (*REMA 1000, Kvickly, Netto, føtex, Bilka, Lidl*) med vejledende AI-prisestimater og lokal prishukommelse.
