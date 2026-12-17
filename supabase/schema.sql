@@ -42,6 +42,22 @@ create table if not exists public.shopping_items (
 
 create index if not exists shopping_items_created_at_idx on public.shopping_items (created_at desc);
 
+-- 2b. Ugeplan (Man-Søn)
+create table if not exists public.meal_plans (
+  id uuid primary key default gen_random_uuid(),
+  plan_date text not null,
+  recipe_id uuid references public.recipes(id) on delete set null,
+  custom_title text not null default '',
+  servings integer not null default 4,
+  sort_order integer not null default 0,
+  notes text default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists meal_plans_plan_date_idx on public.meal_plans (plan_date asc);
+create index if not exists meal_plans_recipe_id_idx on public.meal_plans (recipe_id);
+
 -- 3. Opdater updated_at automatisk
 create or replace function public.handle_updated_at()
 returns trigger as $$
@@ -56,10 +72,16 @@ create trigger recipes_updated_at
   before update on public.recipes
   for each row execute function public.handle_updated_at();
 
+drop trigger if exists meal_plans_updated_at on public.meal_plans;
+create trigger meal_plans_updated_at
+  before update on public.meal_plans
+  for each row execute function public.handle_updated_at();
+
 -- 4. Row Level Security (åben for husstands-app i v1 uden login)
 -- Tip: Hvis du senere tilføjer login i v2, udskift politikkerne med auth.uid() = user_id.
 alter table public.recipes enable row level security;
 alter table public.shopping_items enable row level security;
+alter table public.meal_plans enable row level security;
 
 drop policy if exists "Allow household access to recipes" on public.recipes;
 create policy "Allow household access to recipes"
@@ -70,6 +92,12 @@ create policy "Allow household access to recipes"
 drop policy if exists "Allow household access to shopping_items" on public.shopping_items;
 create policy "Allow household access to shopping_items"
   on public.shopping_items for all
+  using (true)
+  with check (true);
+
+drop policy if exists "Allow household access to meal_plans" on public.meal_plans;
+create policy "Allow household access to meal_plans"
+  on public.meal_plans for all
   using (true)
   with check (true);
 
@@ -103,5 +131,11 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.shopping_items;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.meal_plans;
 exception when duplicate_object then null;
 end $$;

@@ -8,8 +8,16 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { Recipe, RecipeDraft, ShoppingItem } from "@/types/recipe";
+import {
+  MealPlanDraft,
+  MealPlanEntry,
+  Recipe,
+  RecipeDraft,
+  ShoppingItem,
+} from "@/types/recipe";
 import { getRepository, getStorageMode, StorageMode } from "@/lib/storage";
+import { MissingMealPlansTableError } from "@/lib/storage/supabaseRepository";
+import { localRepository } from "@/lib/storage/localRepository";
 import { planShoppingMerge } from "@/lib/shoppingUtils";
 import { generateId } from "@/lib/formatters";
 import { playKitchenChime } from "@/lib/timerUtils";
@@ -40,6 +48,8 @@ interface ToastMessage {
 interface AppContextValue {
   recipes: Recipe[];
   shoppingItems: ShoppingItem[];
+  mealPlanEntries: MealPlanEntry[];
+  mealPlanTableMissing: boolean;
   loading: boolean;
   storageMode: StorageMode;
   isOnline: boolean;
@@ -61,6 +71,12 @@ interface AppContextValue {
   toggleShoppingItem: (id: string) => Promise<void>;
   deleteShoppingItem: (id: string) => Promise<void>;
   clearCheckedShoppingItems: () => Promise<void>;
+  saveMealPlanEntry: (draft: MealPlanDraft) => Promise<MealPlanEntry>;
+  deleteMealPlanEntry: (id: string) => Promise<void>;
+  moveOrSwapMealPlanEntry: (
+    entryId: string,
+    targetDateKey: string
+  ) => Promise<void>;
   restoreSeedRecipes: () => Promise<void>;
   importRecipesBulk: (recipes: Recipe[]) => Promise<number>;
   showToast: (text: string, tone?: ToastMessage["tone"]) => void;
@@ -71,6 +87,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
+  const [mealPlanEntries, setMealPlanEntries] = useState<MealPlanEntry[]>([]);
+  const [mealPlanTableMissing, setMealPlanTableMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
@@ -174,15 +192,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         repo.listRecipes(),
         repo.listShoppingItems(),
       ]);
+      let mp: MealPlanEntry[] = [];
+      let missingTable = false;
+      try {
+        mp = await repo.listMealPlanEntries();
+      } catch (mpErr) {
+        if (mpErr instanceof MissingMealPlansTableError) {
+          missingTable = true;
+          mp = await localRepository.listMealPlanEntries();
+        } else {
+          throw mpErr;
+        }
+      }
+      setMealPlanTableMissing(missingTable);
       setRecipes(r);
       setShoppingItems(s);
-      void saveOfflineMirror(r, s);
+      setMealPlanEntries(mp);
+      void saveOfflineMirror(r, s, mp);
     } catch (err) {
       console.warn("Falling back to offline mirror:", err);
       const mirror = await loadOfflineMirror();
-      if (mirror.recipes.length > 0 || mirror.shoppingItems.length > 0) {
+      if (
+        mirror.recipes.length > 0 ||
+        mirror.shoppingItems.length > 0 ||
+        mirror.mealPlanEntries.length > 0
+      ) {
         setRecipes(mirror.recipes);
         setShoppingItems(mirror.shoppingItems);
+        setMealPlanEntries(mirror.mealPlanEntries);
       } else {
         showToast("Kunne ikke hente dine opskrifter.", "error");
       }
@@ -211,6 +248,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await repo.addShoppingItems(op.items);
         } else if (op.type === "toggle_favorite") {
           await repo.toggleFavorite(op.recipeId);
+        } else if (op.type === "upsert_meal_plan") {
+          await repo.saveMealPlanEntry(op.draft);
+        } else if (op.type === "delete_meal_plan") {
+          await repo.deleteMealPlanEntry(op.entryId);
         }
         await removeOfflineOp(op.id);
         syncedAny = true;
@@ -288,6 +329,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const repo = getRepository();
     await repo.deleteRecipe(id);
     setRecipes((prev) => prev.filter((r) => r.id !== id));
+    setMealPlanEntries((prev) =>
+      prev.map((m) => (m.recipeId === id ? { ...m, recipeId: null } : m))
+    );
   }, []);
 
   const toggleFavorite = useCallback(
@@ -501,6 +545,117 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [shoppingItems, recipes]);
 
+  const saveMealPlanEntry = useCallback(
+    async (draft: MealPlanDraft): Promise<MealPlanEntry> => {
+      const repo = getRepository();
+      const now = new Date().toISOString();
+      const targetId = draft.id ?? generateId();
+      const optimistic: MealPlanEntry = {
+        ...draft,
+        id: targetId,
+        createdAt:
+          mealPlanEntries.find((m) => m.id === targetId)?.createdAt ?? now,
+        updatedAt: now,
+      };
+      const nextEntries = mealPlanEntries.some((m) => m.id === targetId)
+        ? mealPlanEntries.map((m) => (m.id === targetId ? optimistic : m))
+        : [...mealPlanEntries, optimistic];
+      nextEntries.sort((a, b) =>
+        a.planDate !== b.planDate
+          ? a.planDate.localeCompare(b.planDate)
+          : a.sortOrder - b.sortOrder
+      );
+      setMealPlanEntries(nextEntries);
+      void saveOfflineMirror(recipes, shoppingItems, nextEntries);
+
+      try {
+        const saved = await repo.saveMealPlanEntry({ ...draft, id: targetId });
+        setMealPlanEntries((prev) =>
+          prev.map((m) => (m.id === saved.id ? saved : m))
+        );
+        return saved;
+      } catch (err) {
+        if (err instanceof MissingMealPlansTableError) {
+          setMealPlanTableMissing(true);
+          return await localRepository.saveMealPlanEntry({
+            ...draft,
+            id: targetId,
+          });
+        }
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "upsert_meal_plan",
+          draft: { ...draft, id: targetId },
+          createdAt: now,
+        });
+        setPendingSyncCount((c) => c + 1);
+        return optimistic;
+      }
+    },
+    [mealPlanEntries, recipes, shoppingItems]
+  );
+
+  const deleteMealPlanEntry = useCallback(
+    async (id: string) => {
+      const repo = getRepository();
+      const nextEntries = mealPlanEntries.filter((m) => m.id !== id);
+      setMealPlanEntries(nextEntries);
+      void saveOfflineMirror(recipes, shoppingItems, nextEntries);
+      try {
+        await repo.deleteMealPlanEntry(id);
+      } catch (err) {
+        if (err instanceof MissingMealPlansTableError) {
+          setMealPlanTableMissing(true);
+          await localRepository.deleteMealPlanEntry(id);
+          return;
+        }
+        await enqueueOfflineOp({
+          id: generateId(),
+          type: "delete_meal_plan",
+          entryId: id,
+          createdAt: new Date().toISOString(),
+        });
+        setPendingSyncCount((c) => c + 1);
+      }
+    },
+    [mealPlanEntries, recipes, shoppingItems]
+  );
+
+  const moveOrSwapMealPlanEntry = useCallback(
+    async (entryId: string, targetDateKey: string) => {
+      const source = mealPlanEntries.find((m) => m.id === entryId);
+      if (!source || source.planDate === targetDateKey) return;
+
+      const targetExisting = mealPlanEntries.find(
+        (m) => m.planDate === targetDateKey
+      );
+      const sourceDate = source.planDate;
+
+      await saveMealPlanEntry({
+        id: source.id,
+        planDate: targetDateKey,
+        recipeId: source.recipeId,
+        customTitle: source.customTitle,
+        servings: source.servings,
+        sortOrder: source.sortOrder,
+        notes: source.notes,
+      });
+
+      if (targetExisting) {
+        await saveMealPlanEntry({
+          id: targetExisting.id,
+          planDate: sourceDate,
+          recipeId: targetExisting.recipeId,
+          customTitle: targetExisting.customTitle,
+          servings: targetExisting.servings,
+          sortOrder: targetExisting.sortOrder,
+          notes: targetExisting.notes,
+        });
+      }
+    },
+    [mealPlanEntries, saveMealPlanEntry]
+  );
+
   const restoreSeedRecipes = useCallback(async () => {
     const repo = getRepository();
     await repo.restoreSeedRecipes();
@@ -526,6 +681,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       recipes,
       shoppingItems,
+      mealPlanEntries,
+      mealPlanTableMissing,
       loading,
       storageMode,
       isOnline,
@@ -545,6 +702,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleShoppingItem,
       deleteShoppingItem,
       clearCheckedShoppingItems,
+      saveMealPlanEntry,
+      deleteMealPlanEntry,
+      moveOrSwapMealPlanEntry,
       restoreSeedRecipes,
       importRecipesBulk,
       showToast,
@@ -552,6 +712,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [
       recipes,
       shoppingItems,
+      mealPlanEntries,
+      mealPlanTableMissing,
       loading,
       storageMode,
       isOnline,
@@ -571,6 +733,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleShoppingItem,
       deleteShoppingItem,
       clearCheckedShoppingItems,
+      saveMealPlanEntry,
+      deleteMealPlanEntry,
+      moveOrSwapMealPlanEntry,
       restoreSeedRecipes,
       importRecipesBulk,
       showToast,

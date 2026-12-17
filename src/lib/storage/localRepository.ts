@@ -1,11 +1,12 @@
-import { Recipe, RecipeDraft, ShoppingItem } from "@/types/recipe";
+import { MealPlanDraft, MealPlanEntry, Recipe, RecipeDraft, ShoppingItem } from "@/types/recipe";
 import { generateId } from "@/lib/formatters";
 import { SEED_RECIPES } from "@/lib/seedData";
 
 const DB_NAME = "mine-opskrifter-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const RECIPES_STORE = "recipes";
 const SHOPPING_STORE = "shopping_items";
+const MEAL_PLANS_STORE = "meal_plans";
 const SEEDED_FLAG_KEY = "mine-opskrifter-seeded-v1";
 
 function openDb(): Promise<IDBDatabase> {
@@ -23,6 +24,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(SHOPPING_STORE)) {
         db.createObjectStore(SHOPPING_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(MEAL_PLANS_STORE)) {
+        db.createObjectStore(MEAL_PLANS_STORE, { keyPath: "id" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -203,5 +207,34 @@ export const localRepository = {
       count++;
     }
     return count;
+  },
+
+  async listMealPlanEntries(): Promise<MealPlanEntry[]> {
+    const items = await getAllFromStore<MealPlanEntry>(MEAL_PLANS_STORE);
+    return items.sort((a, b) => {
+      if (a.planDate !== b.planDate) {
+        return a.planDate.localeCompare(b.planDate);
+      }
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
+  },
+
+  async saveMealPlanEntry(draft: MealPlanDraft): Promise<MealPlanEntry> {
+    const now = new Date().toISOString();
+    const all = await getAllFromStore<MealPlanEntry>(MEAL_PLANS_STORE);
+    const existing = draft.id ? all.find((e) => e.id === draft.id) : null;
+    const entry: MealPlanEntry = {
+      ...draft,
+      id: existing?.id ?? draft.id ?? generateId(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await putInStore(MEAL_PLANS_STORE, entry);
+    return entry;
+  },
+
+  async deleteMealPlanEntry(id: string): Promise<void> {
+    await deleteFromStore(MEAL_PLANS_STORE, id);
   },
 };

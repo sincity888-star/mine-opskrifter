@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  CalendarDays,
   Check,
   Clock,
   ExternalLink,
@@ -24,6 +25,7 @@ import { useApp } from "@/components/AppProvider";
 import { RecipeCover } from "@/components/RecipeCover";
 import { RecipeEditor } from "@/components/RecipeEditor";
 import { CookingFocusModal } from "@/components/CookingFocusModal";
+import { AddToMealPlanModal } from "@/components/AddToMealPlanModal";
 import {
   extractDomain,
   formatDuration,
@@ -58,6 +60,7 @@ export default function RecipeDetailPage() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [showMealPlanModal, setShowMealPlanModal] = useState(false);
   const [servings, setServings] = useState<number>(4);
   const [checkedIngredients, setCheckedIngredients] = useState<Set<string>>(
     new Set()
@@ -377,6 +380,14 @@ export default function RecipeDetailPage() {
                 Start madlavning
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowMealPlanModal(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-[#F3ECE2] hover:bg-[#EAE0D3] text-[#26211D] px-4 py-2.5 text-sm font-semibold transition-colors"
+            >
+              <CalendarDays className="w-4 h-4 text-[#C25E3E]" />
+              Tilføj til ugeplan
+            </button>
             {duration && (
               <div className="inline-flex items-center gap-1.5 rounded-2xl bg-white border border-[#E8DFD3] px-3.5 py-2">
                 <Clock className="w-4 h-4 text-[#C25E3E]" />
@@ -662,6 +673,14 @@ export default function RecipeDetailPage() {
           checkedIngredients={checkedIngredients}
           onToggleIngredient={toggleIngredientCheck}
           onClose={() => setFocusMode(false)}
+        />
+      )}
+
+      {showMealPlanModal && (
+        <AddToMealPlanModal
+          recipe={recipe}
+          servings={servings}
+          onClose={() => setShowMealPlanModal(false)}
         />
       )}
     </article>

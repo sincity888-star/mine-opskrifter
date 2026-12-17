@@ -66,3 +66,22 @@ export interface ImportApiResponse {
   usedAi?: boolean;
   warning?: string;
 }
+
+export interface MealPlanEntry {
+  id: string;
+  planDate: string; // "YYYY-MM-DD"
+  recipeId: string | null;
+  customTitle: string;
+  servings: number;
+  sortOrder: number;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MealPlanDraft = Omit<
+  MealPlanEntry,
+  "id" | "createdAt" | "updatedAt"
+> & {
+  id?: string;
+};

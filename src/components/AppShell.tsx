@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  CalendarDays,
   Cloud,
   CloudOff,
   HardDrive,
@@ -134,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Hovednavigation"
         className="fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-lg border-t border-[#E8DFD3] safe-bottom shadow-[0_-4px_24px_rgba(38,33,29,0.05)]"
       >
-        <div className="mx-auto max-w-xl px-2 sm:px-4 h-16 grid grid-cols-4 items-center">
+        <div className="mx-auto max-w-xl px-1 sm:px-4 h-16 grid grid-cols-5 items-center">
           <Link
             href="/"
             className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors ${
@@ -144,7 +145,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             <BookOpen className="w-5 h-5" strokeWidth={isActive("/") ? 2.3 : 1.9} />
-            <span className="text-[11px] leading-none">Opskrifter</span>
+            <span className="text-[10px] sm:text-[11px] leading-none">Opskrifter</span>
+          </Link>
+
+          <Link
+            href="/ugeplan"
+            className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors ${
+              isActive("/ugeplan")
+                ? "text-[#C25E3E] font-semibold"
+                : "text-[#6E6359] hover:text-[#26211D]"
+            }`}
+          >
+            <CalendarDays
+              className="w-5 h-5"
+              strokeWidth={isActive("/ugeplan") ? 2.3 : 1.9}
+            />
+            <span className="text-[10px] sm:text-[11px] leading-none">Ugeplan</span>
           </Link>
 
           <Link
@@ -152,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex flex-col items-center justify-center gap-1 py-1 group"
           >
             <span
-              className={`flex items-center justify-center w-12 h-8 rounded-full transition-all shadow-sm ${
+              className={`flex items-center justify-center w-11 sm:w-12 h-8 rounded-full transition-all shadow-sm ${
                 isActive("/tilfoej")
                   ? "bg-[#A94D30] text-white scale-105 shadow-md"
                   : "bg-[#C25E3E] text-white group-hover:bg-[#A94D30]"
@@ -161,7 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Plus className="w-5 h-5" strokeWidth={2.6} />
             </span>
             <span
-              className={`text-[11px] leading-none ${
+              className={`text-[10px] sm:text-[11px] leading-none ${
                 isActive("/tilfoej")
                   ? "text-[#C25E3E] font-semibold"
                   : "text-[#6E6359] group-hover:text-[#26211D]"
@@ -184,7 +200,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               strokeWidth={isActive("/favoritter") ? 2.3 : 1.9}
               fill={isActive("/favoritter") ? "currentColor" : "none"}
             />
-            <span className="text-[11px] leading-none">Favoritter</span>
+            <span className="text-[10px] sm:text-[11px] leading-none">Favoritter</span>
           </Link>
 
           <Link
@@ -206,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
               )}
             </span>
-            <span className="text-[11px] leading-none">Indkøbsliste</span>
+            <span className="text-[10px] sm:text-[11px] leading-none">Indkøbsliste</span>
           </Link>
         </div>
       </nav>

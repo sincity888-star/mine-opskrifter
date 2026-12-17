@@ -1,9 +1,10 @@
-import { Recipe, ShoppingItem } from "@/types/recipe";
+import { MealPlanDraft, MealPlanEntry, Recipe, ShoppingItem } from "@/types/recipe";
 
 const DB_NAME = "mine-opskrifter-offline-v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_RECIPES = "recipes_mirror";
 const STORE_SHOPPING = "shopping_mirror";
+const STORE_MEAL_PLANS = "meal_plans_mirror";
 const STORE_QUEUE = "offline_queue";
 
 export type OfflineOp =
@@ -16,7 +17,9 @@ export type OfflineOp =
       createdAt: string;
     }
   | { id: string; type: "clear_checked_shopping"; createdAt: string }
-  | { id: string; type: "toggle_favorite"; recipeId: string; createdAt: string };
+  | { id: string; type: "toggle_favorite"; recipeId: string; createdAt: string }
+  | { id: string; type: "upsert_meal_plan"; draft: MealPlanDraft; createdAt: string }
+  | { id: string; type: "delete_meal_plan"; entryId: string; createdAt: string };
 
 function openOfflineDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -33,6 +36,9 @@ function openOfflineDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_SHOPPING)) {
         db.createObjectStore(STORE_SHOPPING, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_MEAL_PLANS)) {
+        db.createObjectStore(STORE_MEAL_PLANS, { keyPath: "id" });
       }
       if (!db.objectStoreNames.contains(STORE_QUEUE)) {
         db.createObjectStore(STORE_QUEUE, { keyPath: "id" });
@@ -76,21 +82,28 @@ async function readAllFromStore<T>(storeName: string): Promise<T[]> {
 
 export async function saveOfflineMirror(
   recipes: Recipe[],
-  shoppingItems: ShoppingItem[]
+  shoppingItems: ShoppingItem[],
+  mealPlanEntries?: MealPlanEntry[]
 ): Promise<void> {
-  await Promise.all([
+  const tasks = [
     replaceAllInStore(STORE_RECIPES, recipes),
     replaceAllInStore(STORE_SHOPPING, shoppingItems),
-  ]);
+  ];
+  if (mealPlanEntries) {
+    tasks.push(replaceAllInStore(STORE_MEAL_PLANS, mealPlanEntries));
+  }
+  await Promise.all(tasks);
 }
 
 export async function loadOfflineMirror(): Promise<{
   recipes: Recipe[];
   shoppingItems: ShoppingItem[];
+  mealPlanEntries: MealPlanEntry[];
 }> {
-  const [recipes, shoppingItems] = await Promise.all([
+  const [recipes, shoppingItems, mealPlanEntries] = await Promise.all([
     readAllFromStore<Recipe>(STORE_RECIPES),
     readAllFromStore<ShoppingItem>(STORE_SHOPPING),
+    readAllFromStore<MealPlanEntry>(STORE_MEAL_PLANS),
   ]);
   recipes.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -99,7 +112,13 @@ export async function loadOfflineMirror(): Promise<{
     if (a.checked !== b.checked) return a.checked ? 1 : -1;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
-  return { recipes, shoppingItems };
+  mealPlanEntries.sort((a, b) => {
+    if (a.planDate !== b.planDate) {
+      return a.planDate.localeCompare(b.planDate);
+    }
+    return a.sortOrder - b.sortOrder;
+  });
+  return { recipes, shoppingItems, mealPlanEntries };
 }
 
 export async function enqueueOfflineOp(op: OfflineOp): Promise<void> {

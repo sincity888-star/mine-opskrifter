@@ -35,6 +35,11 @@ export function subscribeToSupabaseChanges(onChange: () => void): () => void {
       { event: "*", schema: "public", table: "shopping_items" },
       trigger
     )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "meal_plans" },
+      trigger
+    )
     .subscribe();
 
   return () => {

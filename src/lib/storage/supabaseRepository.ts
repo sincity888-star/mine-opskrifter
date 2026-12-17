@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { Recipe, RecipeDraft, ShoppingItem } from "@/types/recipe";
+import { MealPlanDraft, MealPlanEntry, Recipe, RecipeDraft, ShoppingItem } from "@/types/recipe";
 import { normalizeCategory } from "@/lib/categories";
 import { generateId } from "@/lib/formatters";
 import { SEED_RECIPES } from "@/lib/seedData";
@@ -55,6 +55,36 @@ interface ShoppingRow {
   created_at: string;
 }
 
+interface MealPlanRow {
+  id: string;
+  plan_date: string;
+  recipe_id: string | null;
+  custom_title: string | null;
+  servings: number;
+  sort_order: number | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export class MissingMealPlansTableError extends Error {
+  constructor() {
+    super("Tabel 'meal_plans' mangler i Supabase. Kør supabase/schema.sql i SQL Editor.");
+    this.name = "MissingMealPlansTableError";
+  }
+}
+
+function isMissingTableErr(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? "").toLowerCase();
+  return (
+    err.code === "42P01" ||
+    err.code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table")
+  );
+}
+
 function rowToRecipe(row: RecipeRow): Recipe {
   return {
     id: row.id,
@@ -87,6 +117,20 @@ function rowToShoppingItem(row: ShoppingRow): ShoppingItem {
     recipeTitle: row.recipe_title ?? undefined,
     checked: Boolean(row.checked),
     createdAt: row.created_at,
+  };
+}
+
+function rowToMealPlan(row: MealPlanRow): MealPlanEntry {
+  return {
+    id: row.id,
+    planDate: row.plan_date,
+    recipeId: row.recipe_id,
+    customTitle: row.custom_title ?? "",
+    servings: row.servings ?? 4,
+    sortOrder: row.sort_order ?? 0,
+    notes: row.notes ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -264,5 +308,59 @@ export const supabaseRepository = {
       count++;
     }
     return count;
+  },
+
+  async listMealPlanEntries(): Promise<MealPlanEntry[]> {
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from("meal_plans")
+      .select("*")
+      .order("plan_date", { ascending: true })
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (error) {
+      if (isMissingTableErr(error)) {
+        throw new MissingMealPlansTableError();
+      }
+      throw new Error(error.message);
+    }
+    return ((data as MealPlanRow[]) ?? []).map(rowToMealPlan);
+  },
+
+  async saveMealPlanEntry(draft: MealPlanDraft): Promise<MealPlanEntry> {
+    const supabase = getSupabase();
+    const id = draft.id ?? generateId();
+    const payload = {
+      id,
+      plan_date: draft.planDate,
+      recipe_id: draft.recipeId,
+      custom_title: draft.customTitle,
+      servings: draft.servings,
+      sort_order: draft.sortOrder,
+      notes: draft.notes,
+    };
+    const { data, error } = await supabase
+      .from("meal_plans")
+      .upsert(payload, { onConflict: "id" })
+      .select("*")
+      .single();
+    if (error) {
+      if (isMissingTableErr(error)) {
+        throw new MissingMealPlansTableError();
+      }
+      throw new Error(error.message);
+    }
+    return rowToMealPlan(data as MealPlanRow);
+  },
+
+  async deleteMealPlanEntry(id: string): Promise<void> {
+    const supabase = getSupabase();
+    const { error } = await supabase.from("meal_plans").delete().eq("id", id);
+    if (error) {
+      if (isMissingTableErr(error)) {
+        throw new MissingMealPlansTableError();
+      }
+      throw new Error(error.message);
+    }
   },
 };
