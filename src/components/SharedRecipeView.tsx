@@ -125,12 +125,12 @@ export function SharedRecipeView({
       {/* Standalone Shared Header */}
       <div className="max-w-4xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-3 print:mb-4">
         <div className="flex items-center gap-2.5">
-          <span className="h-9 w-9 rounded-xl bg-[#C25E3E] flex items-center justify-center shadow-xs overflow-hidden shrink-0">
+          <span className="h-10 w-10 rounded-xl bg-[#FAF7F2] border border-[#E8DFD3] flex items-center justify-center shadow-xs overflow-hidden shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icons/icon-192.png"
               alt="Mine Opskrifter"
-              className="h-9 w-9 object-cover"
+              className="h-10 w-10 object-cover"
             />
           </span>
           <div>

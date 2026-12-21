@@ -60,3 +60,9 @@ En levende liste over funktioner i **Mine Opskrifter**, så vi altid kan samle t
 ---
 
 ## Øvrige kommende opgraderinger (på vores liste til senere)
+- [ ] **Næringsberegning med AI (inspireret af Arla.dk):**
+  - 1-kliks beregning af ca. `kcal/kJ`, `protein`, `kulhydrater` og `fedt` pr. portion på enhver opskrift.
+- [ ] **"Foreslå ugeplan"-knap på `/ugeplan` (inspireret af Arla.dk):**
+  - Auto-fyld mandag–søndag ud fra dine egne opskrifter (fx hurtige hverdagsretter, fisk, vegetar + rester), som du kan rette til bagefter.
+- [ ] **Hurtigfiltre på forsiden (inspireret af Arla.dk):**
+  - Filter-chips til *"Under 30 min"*, *"4–5 ★"*, *"Ikke lavet længe"* og *"Hurtig hverdag"*.
