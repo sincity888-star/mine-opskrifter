@@ -55,6 +55,7 @@ interface AppContextValue {
   shoppingItems: ShoppingItem[];
   mealPlanEntries: MealPlanEntry[];
   mealPlanTableMissing: boolean;
+  householdName: string | null;
   loading: boolean;
   storageMode: StorageMode;
   isOnline: boolean;
@@ -97,6 +98,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [mealPlanEntries, setMealPlanEntries] = useState<MealPlanEntry[]>([]);
   const [mealPlanTableMissing, setMealPlanTableMissing] = useState(false);
+  const [householdName, setHouseholdName] = useState<string | null>(null);
   const [recipeMetaMap, setRecipeMetaMap] = useState<
     Record<string, RecipeMetaEntry>
   >({});
@@ -308,6 +310,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     void listOfflineOps().then((ops) => setPendingSyncCount(ops.length));
     void flushOfflineQueue().then(() => refreshAll());
+    fetch("/api/auth")
+      .then((r) => r.json())
+      .then((data: { householdName?: string | null }) => {
+        if (data.householdName) {
+          setHouseholdName(data.householdName);
+        }
+      })
+      .catch(() => {});
 
     const unsubscribeRealtime = subscribeToSupabaseChanges(() => {
       void refreshAll();
@@ -720,6 +730,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shoppingItems,
       mealPlanEntries,
       mealPlanTableMissing,
+      householdName,
       loading,
       storageMode,
       isOnline,
@@ -754,6 +765,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shoppingItems,
       mealPlanEntries,
       mealPlanTableMissing,
+      householdName,
       loading,
       storageMode,
       isOnline,

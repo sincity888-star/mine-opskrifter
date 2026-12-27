@@ -29,6 +29,7 @@ export default function SettingsPage() {
   const {
     recipes,
     storageMode,
+    householdName,
     restoreSeedRecipes,
     importRecipesBulk,
     showToast,
@@ -265,11 +266,16 @@ export default function SettingsPage() {
             </div>
             <div>
               <h2 className="font-editorial text-xl font-semibold text-[#26211D]">
-                Husstandslås (Adgangskode)
+                Familiekode & Husstand
               </h2>
+              {householdName && (
+                <p className="text-xs font-semibold text-[#5A7358] mt-0.5">
+                  Aktiv husstand: {householdName}
+                </p>
+              )}
               <p className="text-xs sm:text-sm text-[#6E6359] mt-0.5">
                 {serverConfig?.hasHouseholdLock
-                  ? "Adgangskodebeskyttelse er aktiv. Kun enheder med husstandens kode kan åbne opskrifterne."
+                  ? "Hver familiekode har sin helt egen private kogebog, ugeplan og indkøbsliste. Andre i familien kan oprette deres egen kode på login-siden."
                   : "Ikke sat endnu. Tilføj HOUSEHOLD_PASSWORD i .env.local eller Vercel før du deler appen offentligt online."}
               </p>
             </div>
@@ -282,7 +288,7 @@ export default function SettingsPage() {
               className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#F3ECE2] hover:bg-[#EAE0D3] px-4 py-2 text-xs font-semibold text-[#26211D]"
             >
               <LogOut className="w-3.5 h-3.5 text-[#C25E3E]" />
-              Lås app
+              Skift familie
             </button>
           )}
         </div>

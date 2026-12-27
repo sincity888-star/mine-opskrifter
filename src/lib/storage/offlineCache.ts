@@ -1,11 +1,17 @@
 import { MealPlanDraft, MealPlanEntry, Recipe, ShoppingItem } from "@/types/recipe";
+import { getClientHouseholdId } from "@/lib/auth";
 
-const DB_NAME = "mine-opskrifter-offline-v1";
+const DB_PREFIX = "mine-opskrifter-offline-v1";
 const DB_VERSION = 2;
 const STORE_RECIPES = "recipes_mirror";
 const STORE_SHOPPING = "shopping_mirror";
 const STORE_MEAL_PLANS = "meal_plans_mirror";
 const STORE_QUEUE = "offline_queue";
+
+function getOfflineDbName(): string {
+  const householdId = getClientHouseholdId();
+  return householdId ? `${DB_PREFIX}-${householdId}` : DB_PREFIX;
+}
 
 export type OfflineOp =
   | { id: string; type: "toggle_shopping"; itemId: string; createdAt: string }
@@ -27,7 +33,7 @@ function openOfflineDb(): Promise<IDBDatabase> {
       reject(new Error("IndexedDB unavailable"));
       return;
     }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(getOfflineDbName(), DB_VERSION);
     req.onerror = () => reject(req.error);
     req.onupgradeneeded = () => {
       const db = req.result;

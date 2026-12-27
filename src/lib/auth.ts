@@ -1,7 +1,44 @@
 export const HOUSEHOLD_AUTH_COOKIE = "mo_household_auth";
+export const HOUSEHOLD_ID_COOKIE = "mo_household_id";
+
+export interface HouseholdSession {
+  householdId: string;
+  householdName: string;
+}
 
 export function isHouseholdLockEnabled(): boolean {
   return Boolean(process.env.HOUSEHOLD_PASSWORD?.trim());
+}
+
+export function getSessionSecret(): string {
+  return (
+    process.env.HOUSEHOLD_PASSWORD?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    "mine-opskrifter-by-sincity-secret"
+  );
+}
+
+function utf8ToBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function base64UrlToUtf8(b64url: string): string {
+  const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 async function computeHmacHex(secret: string, message: string): Promise<string> {
@@ -19,22 +56,69 @@ async function computeHmacHex(secret: string, message: string): Promise<string> 
     .join("");
 }
 
+export async function hashFamilyCode(code: string): Promise<string> {
+  const normalized = code.trim().toLowerCase();
+  const enc = new TextEncoder();
+  const data = enc.encode(`mo-family-code-v1:${normalized}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export async function createHouseholdSessionToken(
-  password: string
+  session: HouseholdSession
 ): Promise<string> {
-  return computeHmacHex(password, "mine-opskrifter-by-sincity-v1");
+  const payload = utf8ToBase64Url(
+    JSON.stringify({ hid: session.householdId, name: session.householdName })
+  );
+  const sig = await computeHmacHex(getSessionSecret(), payload);
+  return `${payload}.${sig}`;
 }
 
 export async function verifyHouseholdSessionToken(
-  token: string | undefined,
-  password: string
-): Promise<boolean> {
-  if (!token) return false;
-  const expected = await createHouseholdSessionToken(password);
-  if (token.length !== expected.length) return false;
+  token: string | undefined
+): Promise<HouseholdSession | null> {
+  if (!token) return null;
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0) return null;
+
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const expectedSig = await computeHmacHex(getSessionSecret(), payload);
+
+  if (sig.length !== expectedSig.length) return null;
   let mismatch = 0;
-  for (let i = 0; i < token.length; i++) {
-    mismatch |= token.charCodeAt(i) ^ expected.charCodeAt(i);
+  for (let i = 0; i < sig.length; i++) {
+    mismatch |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
   }
-  return mismatch === 0;
+  if (mismatch !== 0) return null;
+
+  try {
+    const parsed = JSON.parse(base64UrlToUtf8(payload)) as {
+      hid?: string;
+      name?: string;
+    };
+    if (!parsed.hid || !parsed.name) return null;
+    return {
+      householdId: parsed.hid,
+      householdName: parsed.name,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function getClientHouseholdId(): string | null {
+  if (typeof document === "undefined") return null;
+  const cookies = document.cookie.split(";");
+  for (const raw of cookies) {
+    const [k, ...rest] = raw.trim().split("=");
+    if (k === HOUSEHOLD_ID_COOKIE) {
+      const value = decodeURIComponent(rest.join("=")).trim();
+      if (!value || value === "legacy") return null;
+      return value;
+    }
+  }
+  return null;
 }

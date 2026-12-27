@@ -3,6 +3,7 @@ import { MealPlanDraft, MealPlanEntry, Recipe, RecipeDraft, ShoppingItem } from 
 import { normalizeCategory } from "@/lib/categories";
 import { generateId } from "@/lib/formatters";
 import { SEED_RECIPES } from "@/lib/seedData";
+import { getClientHouseholdId } from "@/lib/auth";
 import { uploadRecipeImageIfCloud } from "./imageStorage";
 
 let cachedClient: SupabaseClient | null = null;
@@ -137,10 +138,15 @@ function rowToMealPlan(row: MealPlanRow): MealPlanEntry {
 export const supabaseRepository = {
   async listRecipes(): Promise<Recipe[]> {
     const supabase = getSupabase();
-    const { data, error } = await supabase
+    const householdId = getClientHouseholdId();
+    let query = supabase
       .from("recipes")
       .select("*")
       .order("created_at", { ascending: false });
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data as RecipeRow[]) ?? []).map(rowToRecipe);
   },
@@ -158,9 +164,10 @@ export const supabaseRepository = {
 
   async saveRecipe(draft: RecipeDraft): Promise<Recipe> {
     const supabase = getSupabase();
+    const householdId = getClientHouseholdId();
     const id = draft.id ?? generateId();
     const finalImageUrl = await uploadRecipeImageIfCloud(draft.imageUrl, id);
-    const payload = {
+    const payload: Record<string, unknown> = {
       id,
       title: draft.title,
       description: draft.description,
@@ -177,6 +184,9 @@ export const supabaseRepository = {
       source_type: draft.sourceType,
       is_favorite: draft.isFavorite,
     };
+    if (householdId) {
+      payload.household_id = householdId;
+    }
 
     const { data, error } = await supabase
       .from("recipes")
@@ -189,7 +199,12 @@ export const supabaseRepository = {
 
   async deleteRecipe(id: string): Promise<void> {
     const supabase = getSupabase();
-    const { error } = await supabase.from("recipes").delete().eq("id", id);
+    const householdId = getClientHouseholdId();
+    let query = supabase.from("recipes").delete().eq("id", id);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { error } = await query;
     if (error) throw new Error(error.message);
   },
 
@@ -197,23 +212,31 @@ export const supabaseRepository = {
     const existing = await this.getRecipe(id);
     if (!existing) return null;
     const supabase = getSupabase();
-    const { data, error } = await supabase
+    const householdId = getClientHouseholdId();
+    let query = supabase
       .from("recipes")
       .update({ is_favorite: !existing.isFavorite })
-      .eq("id", id)
-      .select("*")
-      .single();
+      .eq("id", id);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { data, error } = await query.select("*").single();
     if (error) throw new Error(error.message);
     return rowToRecipe(data as RecipeRow);
   },
 
   async listShoppingItems(): Promise<ShoppingItem[]> {
     const supabase = getSupabase();
-    const { data, error } = await supabase
+    const householdId = getClientHouseholdId();
+    let query = supabase
       .from("shopping_items")
       .select("*")
       .order("checked", { ascending: true })
       .order("created_at", { ascending: false });
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data as ShoppingRow[]) ?? []).map(rowToShoppingItem);
   },
@@ -222,8 +245,10 @@ export const supabaseRepository = {
     newItems: Array<Omit<ShoppingItem, "id" | "createdAt" | "checked">>
   ): Promise<ShoppingItem[]> {
     const supabase = getSupabase();
+    const householdId = getClientHouseholdId();
     const rows = newItems.map((item) => ({
       id: generateId(),
+      ...(householdId ? { household_id: householdId } : {}),
       name: item.name,
       amount: item.amount,
       unit: item.unit,
@@ -241,20 +266,26 @@ export const supabaseRepository = {
 
   async toggleShoppingItem(id: string): Promise<ShoppingItem | null> {
     const supabase = getSupabase();
-    const { data: current, error: fetchErr } = await supabase
+    const householdId = getClientHouseholdId();
+    let fetchQuery = supabase
       .from("shopping_items")
       .select("*")
-      .eq("id", id)
-      .maybeSingle();
+      .eq("id", id);
+    if (householdId) {
+      fetchQuery = fetchQuery.eq("household_id", householdId);
+    }
+    const { data: current, error: fetchErr } = await fetchQuery.maybeSingle();
     if (fetchErr) throw new Error(fetchErr.message);
     if (!current) return null;
 
-    const { data, error } = await supabase
+    let updateQuery = supabase
       .from("shopping_items")
       .update({ checked: !(current as ShoppingRow).checked })
-      .eq("id", id)
-      .select("*")
-      .single();
+      .eq("id", id);
+    if (householdId) {
+      updateQuery = updateQuery.eq("household_id", householdId);
+    }
+    const { data, error } = await updateQuery.select("*").single();
     if (error) throw new Error(error.message);
     return rowToShoppingItem(data as ShoppingRow);
   },
@@ -264,47 +295,64 @@ export const supabaseRepository = {
     patch: { amount?: string; unit?: string; recipeTitle?: string }
   ): Promise<ShoppingItem | null> {
     const supabase = getSupabase();
+    const householdId = getClientHouseholdId();
     const updatePayload: Record<string, string> = {};
     if (patch.amount !== undefined) updatePayload.amount = patch.amount;
     if (patch.unit !== undefined) updatePayload.unit = patch.unit;
     if (patch.recipeTitle !== undefined) {
       updatePayload.recipe_title = patch.recipeTitle;
     }
-    const { data, error } = await supabase
+    let query = supabase
       .from("shopping_items")
       .update(updatePayload)
-      .eq("id", id)
-      .select("*")
-      .maybeSingle();
+      .eq("id", id);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { data, error } = await query.select("*").maybeSingle();
     if (error) throw new Error(error.message);
     return data ? rowToShoppingItem(data as ShoppingRow) : null;
   },
 
   async deleteShoppingItem(id: string): Promise<void> {
     const supabase = getSupabase();
-    const { error } = await supabase.from("shopping_items").delete().eq("id", id);
+    const householdId = getClientHouseholdId();
+    let query = supabase.from("shopping_items").delete().eq("id", id);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { error } = await query;
     if (error) throw new Error(error.message);
   },
 
   async clearCheckedShoppingItems(): Promise<void> {
     const supabase = getSupabase();
-    const { error } = await supabase
+    const householdId = getClientHouseholdId();
+    let query = supabase
       .from("shopping_items")
       .delete()
       .eq("checked", true);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { error } = await query;
     if (error) throw new Error(error.message);
   },
 
   async restoreSeedRecipes(): Promise<void> {
+    const householdId = getClientHouseholdId();
     for (const recipe of SEED_RECIPES) {
-      await this.saveRecipe(recipe);
+      await this.saveRecipe(
+        householdId ? { ...recipe, id: generateId() } : recipe
+      );
     }
   },
 
   async importRecipesBulk(recipes: Recipe[]): Promise<number> {
+    const householdId = getClientHouseholdId();
     let count = 0;
     for (const r of recipes) {
-      await this.saveRecipe(r);
+      await this.saveRecipe(householdId ? { ...r, id: generateId() } : r);
       count++;
     }
     return count;
@@ -312,12 +360,17 @@ export const supabaseRepository = {
 
   async listMealPlanEntries(): Promise<MealPlanEntry[]> {
     const supabase = getSupabase();
-    const { data, error } = await supabase
+    const householdId = getClientHouseholdId();
+    let query = supabase
       .from("meal_plans")
       .select("*")
       .order("plan_date", { ascending: true })
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { data, error } = await query;
     if (error) {
       if (isMissingTableErr(error)) {
         throw new MissingMealPlansTableError();
@@ -329,8 +382,9 @@ export const supabaseRepository = {
 
   async saveMealPlanEntry(draft: MealPlanDraft): Promise<MealPlanEntry> {
     const supabase = getSupabase();
+    const householdId = getClientHouseholdId();
     const id = draft.id ?? generateId();
-    const payload = {
+    const payload: Record<string, unknown> = {
       id,
       plan_date: draft.planDate,
       recipe_id: draft.recipeId,
@@ -339,6 +393,9 @@ export const supabaseRepository = {
       sort_order: draft.sortOrder,
       notes: draft.notes,
     };
+    if (householdId) {
+      payload.household_id = householdId;
+    }
     const { data, error } = await supabase
       .from("meal_plans")
       .upsert(payload, { onConflict: "id" })
@@ -355,7 +412,12 @@ export const supabaseRepository = {
 
   async deleteMealPlanEntry(id: string): Promise<void> {
     const supabase = getSupabase();
-    const { error } = await supabase.from("meal_plans").delete().eq("id", id);
+    const householdId = getClientHouseholdId();
+    let query = supabase.from("meal_plans").delete().eq("id", id);
+    if (householdId) {
+      query = query.eq("household_id", householdId);
+    }
+    const { error } = await query;
     if (error) {
       if (isMissingTableErr(error)) {
         throw new MissingMealPlansTableError();

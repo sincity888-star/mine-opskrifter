@@ -31,10 +31,9 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(HOUSEHOLD_AUTH_COOKIE)?.value;
-  const expectedPassword = process.env.HOUSEHOLD_PASSWORD!.trim();
-  const valid = await verifyHouseholdSessionToken(token, expectedPassword);
+  const session = await verifyHouseholdSessionToken(token);
 
-  if (valid) {
+  if (session) {
     return NextResponse.next();
   }
 
