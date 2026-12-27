@@ -104,8 +104,8 @@ function LoginForm() {
   return (
     <div className="min-h-[80dvh] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm rounded-3xl bg-white border border-[#E8DFD3] p-6 sm:p-8 shadow-md space-y-6 text-center">
-        {/* 3B Logo */}
-        <div className="mx-auto h-16 w-16 rounded-2xl overflow-hidden border border-[#E8DFD3] bg-[#FAF7F2] shadow-sm">
+        {/* App Logo */}
+        <div className="mx-auto h-16 w-16 rounded-2xl overflow-hidden bg-[#C25E3E] shadow-sm">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/icons/icon-192.png"
